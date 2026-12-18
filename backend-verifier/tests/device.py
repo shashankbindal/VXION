@@ -1,0 +1,109 @@
+"""Test-side simulation of the Android device: real P-256 keys, certs and signing."""
+
+import base64
+import datetime as dt
+import os
+from dataclasses import dataclass, field
+from typing import Any
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
+
+from app.attestation import ATTESTATION_OID
+from app.canonical import canonical_json, payload_digest
+
+JPEG = b"\xff\xd8\xff\xe0" + os.urandom(256) + b"\xff\xd9"
+
+
+def _der(tag: int, value: bytes) -> bytes:
+    n = len(value)
+    length = bytes([n]) if n < 128 else bytes([0x82, n >> 8, n & 0xFF])
+    return bytes([tag]) + length + value
+
+
+def key_description(challenge: bytes, security_level: int = 1) -> bytes:
+    return _der(
+        0x30,
+        _der(0x02, b"\x04")
+        + _der(0x0A, bytes([security_level]))
+        + _der(0x02, b"\x04")
+        + _der(0x0A, bytes([security_level]))
+        + _der(0x04, challenge)
+        + _der(0x30, b""),
+    )
+
+
+def _name(cn: str) -> x509.Name:
+    return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])
+
+
+def _build(subject: str, issuer: str, public_key, signer, extension: bytes | None = None) -> x509.Certificate:
+    now = dt.datetime.now(dt.UTC)
+    builder = (
+        x509.CertificateBuilder()
+        .subject_name(_name(subject))
+        .issuer_name(_name(issuer))
+        .public_key(public_key)
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - dt.timedelta(days=1))
+        .not_valid_after(now + dt.timedelta(days=1))
+    )
+    if extension is not None:
+        builder = builder.add_extension(x509.UnrecognizedExtension(ATTESTATION_OID, extension), critical=False)
+    return builder.sign(signer, hashes.SHA256())
+
+
+def _b64_cert(cert: x509.Certificate) -> str:
+    return base64.b64encode(cert.public_bytes(serialization.Encoding.DER)).decode()
+
+
+def attested_chain_b64(public_key, attestation_challenge: bytes | None) -> list[str]:
+    """Leaf (carrying public_key and, optionally, the attestation extension) issued by a fresh test root."""
+    root_key = ec.generate_private_key(ec.SECP256R1())
+    extension = key_description(attestation_challenge) if attestation_challenge else None
+    root = _build("Test Root", "Test Root", root_key.public_key(), root_key)
+    leaf = _build("Test Leaf", "Test Root", public_key, root_key, extension)
+    return [_b64_cert(leaf), _b64_cert(root)]
+
+
+@dataclass
+class Device:
+    attestation_challenge: bytes | None = None
+    key: ec.EllipticCurvePrivateKey = field(default_factory=lambda: ec.generate_private_key(ec.SECP256R1()))
+
+    def __post_init__(self) -> None:
+        self.chain_b64 = attested_chain_b64(self.key.public_key(), self.attestation_challenge)
+
+    def submission(self, claim_id: str, nonce: str, jpeg: bytes = JPEG, capture_label: str | None = None) -> dict[str, Any]:
+        signals = {"spearman_rho": 0.74, "roi_homography_residual": 4.82, "latency_ms": 620}
+        verdict = "CAPTURE_CHECKS_PASSED"
+        device = {"model": "Test Device", "os_version": "15"}
+        telemetry = {
+            "schema_version": "1.0.0",
+            "claim_id": claim_id,
+            "nonce": nonce,
+            "verdict": verdict,
+            "signals": signals,
+            "device": device,
+        }
+        if capture_label is not None:
+            telemetry["capture_label"] = capture_label
+        digest = payload_digest(jpeg, canonical_json(telemetry))
+        signature = self.key.sign(digest, ec.ECDSA(hashes.SHA256()))
+        body = {
+            "schema_version": "1.0.0",
+            "claim_id": claim_id,
+            "nonce": nonce,
+            "verdict": verdict,
+            "signals": dict(signals),
+            "device": dict(device),
+            "telemetry": telemetry,
+            "keyframe_jpeg_b64": base64.b64encode(jpeg).decode(),
+            "signature_b64": base64.b64encode(signature).decode(),
+            "attestation_cert_chain_b64": self.chain_b64,
+        }
+        if capture_label is not None:
+            body["capture_label"] = capture_label
+        return body
