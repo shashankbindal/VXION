@@ -1,0 +1,49 @@
+{
+  "description": "Calibration v1 fusion constants and their provenance. Source of truth for the Android FusionConfig defaults and the Python vixion_spike.scoring defaults; android-app FusionCalibrationTest and feasibility-spike tests/test_calibration_contract.py assert both equal this file. Only the fusion constants (w1, r_sat, tau_low, tau_high) come from this calibration; every other gate threshold is retained and uncalibrated.",
+  "status": "PRELIMINARY - 8 calibration clips, one replay screen, one phone, no sanity clips yet",
+  "calibration_clip_count": 8,
+  "test_clip_count": 8,
+  "screens": ["laptop_ips"],
+  "phone": "moto_g86",
+  "default_preset": "geometry_only",
+  "presets": {
+    "geometry_only": {
+      "w1": 0.0,
+      "r_sat": 4.0,
+      "tau_low": 0.48447666974732795,
+      "tau_high": 0.627387774158304,
+      "use_depth": false,
+      "measured_test": {
+        "split": "held-out test, 4 real + 4 replay clips, thresholds tuned on the 8 calibration clips only",
+        "far": "0/4",
+        "legit_pass": "4/4",
+        "uncertain_rate": 0.0,
+        "latency_median_ms": 374,
+        "latency_p95_ms": 499,
+        "latency_note": "laptop CPU, not the phone"
+      }
+    },
+    "geometry_depth": {
+      "w1": 0.8,
+      "r_sat": 8.0,
+      "tau_low": 0.2810947161329349,
+      "tau_high": 0.4936003353901077,
+      "use_depth": true,
+      "measured_test": {
+        "split": "held-out test, 4 real + 4 replay clips, thresholds tuned on the 8 calibration clips only",
+        "far": "0/4",
+        "legit_pass": "3/4",
+        "uncertain_rate": 0.125,
+        "latency_median_ms": 518,
+        "latency_p95_ms": 646,
+        "latency_note": "laptop CPU, not the phone"
+      }
+    }
+  },
+  "caveats": [
+    "4+4 test clips: no confidence interval is meaningful",
+    "the same laptop screen appears in both the calibration and test splits",
+    "the background-leakage case is unexercised",
+    "no sanity (flat legitimate item) clips yet"
+  ]
+}
