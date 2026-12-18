@@ -1,5 +1,6 @@
 """Public API models."""
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal
@@ -7,6 +8,10 @@ from typing import Annotated, Any, Literal
 from pydantic import AfterValidator, Base64Bytes, BaseModel, ConfigDict, Field
 
 MAX_KEYFRAME_BYTES = 8 * 1024 * 1024
+# Additional evidence frames from the same sweep: the app sends at most 3 JPEGs of the 480x640 analysis frame (about
+# 50-150 KB each), so 512 KiB per frame is generous and the whole set stays under 1.5 MiB, well inside max_body_bytes.
+MAX_EVIDENCE_FRAMES = 3
+MAX_EVIDENCE_FRAME_BYTES = 512 * 1024
 _JPEG_MAGIC = b"\xff\xd8\xff"
 
 
@@ -52,6 +57,7 @@ class StepId(StrEnum):
     ATTESTATION_SECURITY_LEVEL = "ATTESTATION_SECURITY_LEVEL"
     SIGNATURE = "SIGNATURE"
     TELEMETRY_BINDING = "TELEMETRY_BINDING"
+    EVIDENCE_FRAMES = "EVIDENCE_FRAMES"
 
 
 class StepStatus(StrEnum):
@@ -71,16 +77,22 @@ class AttestationTrust(StrEnum):
     ABSENT = "ABSENT"  # no attestation extension in the leaf certificate
 
 
-def _check_jpeg(data: bytes) -> bytes:
-    if not data.startswith(_JPEG_MAGIC):
-        raise ValueError("keyframe_jpeg_b64 is not a JPEG")
-    if len(data) > MAX_KEYFRAME_BYTES:
-        raise ValueError("keyframe exceeds size limit")
-    return data
+def _jpeg_checker(label: str, limit: int) -> Callable[[bytes], bytes]:
+    def check(data: bytes) -> bytes:
+        if not data.startswith(_JPEG_MAGIC):
+            raise ValueError(f"{label} is not a JPEG")
+        if len(data) > limit:
+            raise ValueError(f"{label} exceeds size limit")
+        return data
+
+    return check
 
 
 ClaimId = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")]
-JpegBytes = Annotated[Base64Bytes, AfterValidator(_check_jpeg)]
+JpegBytes = Annotated[Base64Bytes, AfterValidator(_jpeg_checker("keyframe_jpeg_b64", MAX_KEYFRAME_BYTES))]
+EvidenceJpegBytes = Annotated[
+    Base64Bytes, AfterValidator(_jpeg_checker("evidence_frames_jpeg_b64 item", MAX_EVIDENCE_FRAME_BYTES))
+]
 
 
 class ChallengeRequest(BaseModel):
@@ -114,6 +126,12 @@ class VerifyRequest(BaseModel):
         description="Developer-mode ground-truth label. When present it must equal telemetry.capture_label "
         "(signed); when absent the telemetry must not carry one.",
     )
+    evidence_frames_jpeg_b64: list[EvidenceJpegBytes] | None = Field(
+        default=None,
+        max_length=MAX_EVIDENCE_FRAMES,
+        description="Optional extra frames from the same sweep. When present, telemetry.evidence_frames (signed) must "
+        "list the SHA-256 and time offset of each, in the same order; when absent the telemetry must not carry it.",
+    )
 
 
 class IntegrityStep(BaseModel):
@@ -132,6 +150,16 @@ class IntegrityRecord(BaseModel):
     telemetry_sha256: str
     attestation_trust: AttestationTrust
     steps: list[IntegrityStep]
+
+
+class EvidenceFrameInfo(BaseModel):
+    """One stored extra evidence frame; only frames whose bytes matched the signed hashes are ever listed."""
+
+    index: int = Field(ge=1, le=MAX_EVIDENCE_FRAMES, description="1-based; the keyframe is the unnumbered first frame.")
+    url: str
+    sha256: str = Field(description="Hex SHA-256 of the stored JPEG, as signed in telemetry.evidence_frames.")
+    offset_ms: int = Field(ge=0, description="Signed time of the frame after the keyframe.")
+    size_bytes: int
 
 
 class ErrorBody(BaseModel):
@@ -168,6 +196,9 @@ class ClaimRecord(BaseModel):
     )
     integrity: IntegrityRecord | None = Field(
         default=None, description="Null for claims stored before the integrity record existed."
+    )
+    evidence_frames: list[EvidenceFrameInfo] | None = Field(
+        default=None, description="Extra frames from the same sweep; null when there are none (or the check failed)."
     )
 
 

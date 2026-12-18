@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import re
 import secrets
 import sqlite3
 import uuid
@@ -17,15 +18,17 @@ from app.schemas import (
     ChallengeRequest,
     ChallengeResponse,
     ClaimRecord,
+    EvidenceFrameInfo,
     IntegrityRecord,
     IntegrityStep,
+    MAX_EVIDENCE_FRAMES,
     Reason,
     StepId,
     StepStatus,
     VerifyRequest,
     iso_utc,
 )
-from app.store import Store, dump_json
+from app.store import Frame, Store, dump_json
 from app.trust import Anchor, AnchorResult, anchor_chain, load_roots
 
 
@@ -82,6 +85,7 @@ class VerifierService:
         challenge_ok = None if attestation is None else challenge_matches(attestation.challenge, req.nonce)
         anchor = anchor_chain(chain.certs, self._roots, self._clock()) if chain else None
         mismatched = _telemetry_mismatches(req)
+        evidence_step, evidence_frames = _evidence_frames(req)
 
         steps = [
             *_nonce_steps(nonce_reason),
@@ -103,6 +107,7 @@ class VerifierService:
                 None if not mismatched else "fields differ from the signed telemetry: " + ", ".join(mismatched),
                 skip=False,
             ),
+            evidence_step,
         ]
         trust = _attestation_trust(attestation, challenge_ok, anchor.status if anchor else None)
         integrity = IntegrityRecord(
@@ -137,7 +142,8 @@ class VerifierService:
                 "cert_chain": dump_json([base64.b64encode(c).decode() for c in req.attestation_cert_chain_b64]),
                 "capture_label": req.capture_label.value if sig_ok and not mismatched and req.capture_label else None,
                 "integrity": integrity.model_dump_json(),
-            }
+            },
+            evidence_frames,
         )
         return self.get(row_id)
 
@@ -177,13 +183,23 @@ class VerifierService:
         return row
 
     def get(self, row_id: str) -> ClaimRecord:
-        return _to_record(self._require(row_id))
+        row = self._require(row_id)
+        return _to_record(row, self._store.frame_infos([row_id]).get(row_id, []))
 
     def list_claims(self, limit: int) -> list[ClaimRecord]:
-        return [_to_record(row) for row in self._store.list_claims(limit)]
+        rows = self._store.list_claims(limit)
+        frames = self._store.frame_infos([row["id"] for row in rows]) if rows else {}
+        return [_to_record(row, frames.get(row["id"], [])) for row in rows]
 
     def image(self, row_id: str) -> bytes:
         return self._require(row_id)["keyframe"]
+
+    def frame(self, row_id: str, n: int) -> bytes:
+        self._require(row_id)
+        jpeg = self._store.get_frame(row_id, n)
+        if jpeg is None:
+            raise ClaimNotFoundError(f"{row_id}/frames/{n}")
+        return jpeg
 
 
 def _telemetry_mismatches(req: VerifyRequest) -> list[str]:
@@ -202,6 +218,43 @@ def _telemetry_mismatches(req: VerifyRequest) -> list[str]:
     if req.telemetry.get("capture_label") != label or ("capture_label" in req.telemetry) != (label is not None):
         mismatched.append("capture_label")
     return mismatched
+
+
+_SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _evidence_frames(req: VerifyRequest) -> tuple[IntegrityStep, list[Frame]]:
+    """Checks the extra frames' bytes against the hashes and offsets the device signed in telemetry.evidence_frames.
+
+    Returns the frames to store, which is empty unless every frame matched. A frame is never shown to a merchant
+    unless its bytes are the ones that were signed.
+    """
+    step_id = StepId.EVIDENCE_FRAMES
+    uploaded = req.evidence_frames_jpeg_b64 or []
+    if "evidence_frames" not in req.telemetry and not uploaded:
+        return IntegrityStep(id=step_id, status=StepStatus.SKIPPED, detail="no additional evidence frames"), []
+
+    def failed(detail: str) -> tuple[IntegrityStep, list[Frame]]:
+        return IntegrityStep(id=step_id, status=StepStatus.FAILED, reason=Reason.TELEMETRY_MISMATCH, detail=detail), []
+
+    signed = req.telemetry.get("evidence_frames")
+    if not isinstance(signed, list) or not 1 <= len(signed) <= MAX_EVIDENCE_FRAMES:
+        return failed(f"telemetry.evidence_frames must be a list of 1 to {MAX_EVIDENCE_FRAMES} entries")
+    refs: list[tuple[str, int]] = []
+    for entry in signed:
+        ok = isinstance(entry, dict) and set(entry) == {"sha256", "offset_ms"}
+        sha, offset = (entry["sha256"], entry["offset_ms"]) if ok else (None, None)
+        if not (isinstance(sha, str) and _SHA256_HEX.match(sha) and isinstance(offset, int) and not isinstance(offset, bool) and offset >= 0):
+            return failed("each signed evidence frame needs a lowercase hex sha256 and a non-negative integer offset_ms")
+        refs.append((sha, offset))
+    if len(refs) != len(uploaded):
+        return failed(f"{len(refs)} evidence frames were signed but {len(uploaded)} were uploaded")
+    digests = [hashlib.sha256(jpeg).hexdigest() for jpeg in uploaded]
+    wrong = [str(n) for n, (digest, (sha, _)) in enumerate(zip(digests, refs, strict=True), start=1) if digest != sha]
+    if wrong:
+        return failed("uploaded bytes differ from the signed hash for evidence frame " + ", ".join(wrong))
+    frames = [Frame(jpeg, sha, offset) for jpeg, (sha, offset) in zip(uploaded, refs, strict=True)]
+    return IntegrityStep(id=step_id, status=StepStatus.PASSED, detail=f"{len(frames)} frames match the signed hashes"), frames
 
 
 _NONCE_ORDER = (
@@ -283,7 +336,7 @@ def _attestation_trust(
     return AttestationTrust.TRUSTED if anchor is Anchor.ANCHORED else AttestationTrust.UNANCHORED
 
 
-def _to_record(row: sqlite3.Row) -> ClaimRecord:
+def _to_record(row: sqlite3.Row, frames: list[sqlite3.Row]) -> ClaimRecord:
     level = row["attestation_security_level"]
     match = row["attestation_challenge_match"]
     integrity = IntegrityRecord.model_validate_json(row["integrity"]) if row["integrity"] else None
@@ -309,4 +362,15 @@ def _to_record(row: sqlite3.Row) -> ClaimRecord:
         capture_label=row["capture_label"] if row["signature_valid"] and row["reason"] != Reason.TELEMETRY_MISMATCH.value else None,
         attestation_trust=integrity.attestation_trust if integrity else None,
         integrity=integrity,
+        evidence_frames=[
+            EvidenceFrameInfo(
+                index=f["n"],
+                url=f"/api/v1/claims/{row['id']}/frames/{f['n']}",
+                sha256=f["sha256"],
+                offset_ms=f["offset_ms"],
+                size_bytes=f["size_bytes"],
+            )
+            for f in frames
+        ]
+        or None,
     )

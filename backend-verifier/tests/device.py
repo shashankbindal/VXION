@@ -2,6 +2,7 @@
 
 import base64
 import datetime as dt
+import hashlib
 import os
 from dataclasses import dataclass, field
 from typing import Any
@@ -94,7 +95,9 @@ class Device:
         )
 
     def submission(self, claim_id: str, nonce: str, jpeg: bytes = JPEG, capture_label: str | None = None,
-                   capture_diagnostics: dict[str, Any] | None = None) -> dict[str, Any]:
+                   capture_diagnostics: dict[str, Any] | None = None,
+                   evidence_frames: list[tuple[bytes, int]] | None = None) -> dict[str, Any]:
+        """[evidence_frames] are (JPEG bytes, offset_ms) pairs; their hashes are signed, the bytes are uploaded."""
         signals: dict[str, Any] = {"spearman_rho": 0.74, "roi_homography_residual": 4.82, "latency_ms": 620}
         if capture_diagnostics is not None:
             signals["capture_diagnostics"] = capture_diagnostics
@@ -110,6 +113,10 @@ class Device:
         }
         if capture_label is not None:
             telemetry["capture_label"] = capture_label
+        if evidence_frames is not None:
+            telemetry["evidence_frames"] = [
+                {"sha256": hashlib.sha256(data).hexdigest(), "offset_ms": offset} for data, offset in evidence_frames
+            ]
         digest = payload_digest(jpeg, canonical_json(telemetry))
         signature = self.key.sign(digest, ec.ECDSA(hashes.SHA256()))
         body = {
@@ -126,4 +133,6 @@ class Device:
         }
         if capture_label is not None:
             body["capture_label"] = capture_label
+        if evidence_frames is not None:
+            body["evidence_frames_jpeg_b64"] = [base64.b64encode(data).decode() for data, _ in evidence_frames]
         return body

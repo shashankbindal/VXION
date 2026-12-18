@@ -14,7 +14,8 @@ CONTRACTS = Path(__file__).resolve().parents[2] / "contracts"
 VECTORS = json.loads((CONTRACTS / "canonical_vectors.json").read_text(encoding="utf-8"))["vectors"]
 CLAIM = json.loads((CONTRACTS / "android_claim_vector.json").read_text(encoding="utf-8"))
 LABELLED = json.loads((CONTRACTS / "android_claim_vector_labelled.json").read_text(encoding="utf-8"))
-CLAIMS = pytest.mark.parametrize("claim", [CLAIM, LABELLED], ids=["unlabelled", "labelled"])
+FRAMES = json.loads((CONTRACTS / "android_claim_vector_frames.json").read_text(encoding="utf-8"))
+CLAIMS = pytest.mark.parametrize("claim", [CLAIM, LABELLED, FRAMES], ids=["unlabelled", "labelled", "evidence_frames"])
 
 
 @pytest.mark.parametrize("vector", VECTORS, ids=lambda v: v["input"][:40])
@@ -57,10 +58,20 @@ def test_kotlin_signed_request_verifies_end_to_end(client, monkeypatch, claim):
     assert record["device"] == body["device"]
     assert record["signals"] == body["signals"] == body["telemetry"]["signals"]
     assert record["capture_label"] == body["telemetry"].get("capture_label") == body.get("capture_label")
+    signed_frames = body["telemetry"].get("evidence_frames")
+    assert [(f["sha256"], f["offset_ms"]) for f in record["evidence_frames"] or []] == [
+        (f["sha256"], f["offset_ms"]) for f in signed_frames or []
+    ]
+    if signed_frames:
+        steps = {step["id"]: step["status"] for step in record["integrity"]["steps"]}
+        assert steps["EVIDENCE_FRAMES"] == "PASSED"
+        for info, b64 in zip(record["evidence_frames"], body["evidence_frames_jpeg_b64"], strict=True):
+            assert client.get(info["url"]).content == base64.b64decode(b64)
 
 
 def test_unlabelled_kotlin_claim_carries_no_label_key():
     body = json.loads(CLAIM["verify_request_json"])
+    assert "evidence_frames" not in body["telemetry"] and "evidence_frames_jpeg_b64" not in body
     assert "capture_label" not in body and "capture_label" not in body["telemetry"]
     assert "capture_diagnostics" not in body["telemetry"]["signals"]
     diagnostics = json.loads(LABELLED["verify_request_json"])["telemetry"]["signals"]["capture_diagnostics"]

@@ -241,6 +241,52 @@
                 }
             }
         },
+        "/api/v1/claims/{claim_row_id}/frames/{n}": {
+            "get": {
+                "summary": "An extra evidence frame (1-based) whose bytes matched the signed hash",
+                "operationId": "claim_frame_api_v1_claims__claim_row_id__frames__n__get",
+                "parameters": [
+                    {
+                        "name": "claim_row_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Claim Row Id"
+                        }
+                    },
+                    {
+                        "name": "n",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 3,
+                            "minimum": 1,
+                            "title": "N"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "image/jpeg": {}
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/claims/{claim_row_id}/tamper": {
             "post": {
                 "summary": "DEMO ONLY: flip one telemetry byte and re-verify",
@@ -477,6 +523,21 @@
                             }
                         ],
                         "description": "Null for claims stored before the integrity record existed."
+                    },
+                    "evidence_frames": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/EvidenceFrameInfo"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Evidence Frames",
+                        "description": "Extra frames from the same sweep; null when there are none (or the check failed)."
                     }
                 },
                 "type": "object",
@@ -524,6 +585,46 @@
                 ],
                 "title": "ErrorBody",
                 "description": "Body of 413 and 429 rejections and of 422 (alongside FastAPI's `detail` list)."
+            },
+            "EvidenceFrameInfo": {
+                "properties": {
+                    "index": {
+                        "type": "integer",
+                        "maximum": 3.0,
+                        "minimum": 1.0,
+                        "title": "Index",
+                        "description": "1-based; the keyframe is the unnumbered first frame."
+                    },
+                    "url": {
+                        "type": "string",
+                        "title": "Url"
+                    },
+                    "sha256": {
+                        "type": "string",
+                        "title": "Sha256",
+                        "description": "Hex SHA-256 of the stored JPEG, as signed in telemetry.evidence_frames."
+                    },
+                    "offset_ms": {
+                        "type": "integer",
+                        "minimum": 0.0,
+                        "title": "Offset Ms",
+                        "description": "Signed time of the frame after the keyframe."
+                    },
+                    "size_bytes": {
+                        "type": "integer",
+                        "title": "Size Bytes"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "index",
+                    "url",
+                    "sha256",
+                    "offset_ms",
+                    "size_bytes"
+                ],
+                "title": "EvidenceFrameInfo",
+                "description": "One stored extra evidence frame; only frames whose bytes matched the signed hashes are ever listed."
             },
             "HTTPValidationError": {
                 "properties": {
@@ -645,7 +746,8 @@
                     "ATTESTATION_CHALLENGE",
                     "ATTESTATION_SECURITY_LEVEL",
                     "SIGNATURE",
-                    "TELEMETRY_BINDING"
+                    "TELEMETRY_BINDING",
+                    "EVIDENCE_FRAMES"
                 ],
                 "title": "StepId",
                 "description": "Verification steps in the order they are evaluated; the first failed step decides `reason`."
@@ -779,6 +881,24 @@
                             }
                         ],
                         "description": "Developer-mode ground-truth label. When present it must equal telemetry.capture_label (signed); when absent the telemetry must not carry one."
+                    },
+                    "evidence_frames_jpeg_b64": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "type": "string",
+                                    "format": "base64",
+                                    "contentMediaType": "application/octet-stream"
+                                },
+                                "type": "array",
+                                "maxItems": 3
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Evidence Frames Jpeg B64",
+                        "description": "Optional extra frames from the same sweep. When present, telemetry.evidence_frames (signed) must list the SHA-256 and time offset of each, in the same order; when absent the telemetry must not carry it."
                     }
                 },
                 "additionalProperties": false,

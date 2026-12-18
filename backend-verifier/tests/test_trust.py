@@ -146,7 +146,7 @@ def test_integrity_record_describes_a_clean_claim(client, device):
     assert integrity["telemetry_sha256"] == hashlib.sha256(telemetry).hexdigest()
     assert [s["id"] for s in integrity["steps"]] == [
         "NONCE_ISSUED", "NONCE_CLAIM_BOUND", "NONCE_UNUSED", "NONCE_FRESH", "CERT_CHAIN", "ATTESTATION_ANCHOR",
-        "ATTESTATION_CHALLENGE", "ATTESTATION_SECURITY_LEVEL", "SIGNATURE", "TELEMETRY_BINDING",
+        "ATTESTATION_CHALLENGE", "ATTESTATION_SECURITY_LEVEL", "SIGNATURE", "TELEMETRY_BINDING", "EVIDENCE_FRAMES",
     ]
     assert all(s["status"] in ("PASSED", "SKIPPED") for s in integrity["steps"])
     assert client.get(f"/api/v1/claims/{record['id']}").json()["integrity"] == integrity

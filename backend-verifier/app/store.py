@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,10 +39,25 @@ CREATE TABLE IF NOT EXISTS claims (
     capture_label TEXT,
     integrity TEXT
 );
+CREATE TABLE IF NOT EXISTS claim_frames (
+    claim_row_id TEXT NOT NULL,
+    n INTEGER NOT NULL,
+    jpeg BLOB NOT NULL,
+    sha256 TEXT NOT NULL,
+    offset_ms INTEGER NOT NULL,
+    PRIMARY KEY (claim_row_id, n)
+);
 """
 
 # Columns added after the first release, applied to databases created before them.
 _MIGRATIONS = {"claims": {"capture_label": "TEXT", "integrity": "TEXT"}}
+
+
+@dataclass(frozen=True)
+class Frame:
+    jpeg: bytes
+    sha256: str
+    offset_ms: int
 
 
 @dataclass(frozen=True)
@@ -98,11 +113,35 @@ class Store:
             )
         return cur.rowcount == 1
 
-    def add_claim(self, row: dict[str, Any]) -> None:
+    def add_claim(self, row: dict[str, Any], frames: Sequence[Frame] = ()) -> None:
+        """Stores the claim and its extra evidence frames (numbered from 1) in one transaction."""
         columns = ", ".join(row)
         placeholders = ", ".join(f":{key}" for key in row)
         with self._connect() as db:
             db.execute(f"INSERT INTO claims ({columns}) VALUES ({placeholders})", row)
+            db.executemany(
+                "INSERT INTO claim_frames (claim_row_id, n, jpeg, sha256, offset_ms) VALUES (?, ?, ?, ?, ?)",
+                [(row["id"], n, f.jpeg, f.sha256, f.offset_ms) for n, f in enumerate(frames, start=1)],
+            )
+
+    def get_frame(self, claim_row_id: str, n: int) -> bytes | None:
+        with self._connect() as db:
+            found = db.execute("SELECT jpeg FROM claim_frames WHERE claim_row_id = ? AND n = ?", (claim_row_id, n)).fetchone()
+        return None if found is None else found["jpeg"]
+
+    def frame_infos(self, claim_row_ids: Sequence[str]) -> dict[str, list[sqlite3.Row]]:
+        """Metadata (no image bytes) of the stored frames per claim, in order."""
+        marks = ", ".join("?" * len(claim_row_ids))
+        with self._connect() as db:
+            rows = db.execute(
+                f"SELECT claim_row_id, n, sha256, offset_ms, length(jpeg) AS size_bytes FROM claim_frames "
+                f"WHERE claim_row_id IN ({marks}) ORDER BY claim_row_id, n",
+                tuple(claim_row_ids),
+            ).fetchall()
+        grouped: dict[str, list[sqlite3.Row]] = {}
+        for row in rows:
+            grouped.setdefault(row["claim_row_id"], []).append(row)
+        return grouped
 
     def get_claim(self, claim_row_id: str) -> sqlite3.Row | None:
         with self._connect() as db:

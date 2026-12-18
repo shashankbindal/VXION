@@ -2,9 +2,9 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 
-from app.schemas import ChallengeRequest, ChallengeResponse, ClaimRecord, ErrorBody, VerifyRequest
+from app.schemas import MAX_EVIDENCE_FRAMES, ChallengeRequest, ChallengeResponse, ClaimRecord, ErrorBody, VerifyRequest
 from app.service import ClaimNotFoundError, TamperError, VerifierService
 
 
@@ -55,6 +55,19 @@ def claim_image(claim_row_id: str, service: Service) -> Response:
         return Response(service.image(claim_row_id), media_type="image/jpeg")
     except ClaimNotFoundError:
         raise HTTPException(404, "claim not found") from None
+
+
+@router.get(
+    "/claims/{claim_row_id}/frames/{n}",
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}}},
+    summary="An extra evidence frame (1-based) whose bytes matched the signed hash",
+)
+def claim_frame(claim_row_id: str, n: Annotated[int, Path(ge=1, le=MAX_EVIDENCE_FRAMES)], service: Service) -> Response:
+    try:
+        return Response(service.frame(claim_row_id, n), media_type="image/jpeg")
+    except ClaimNotFoundError:
+        raise HTTPException(404, "frame not found") from None
 
 
 @demo_router.post("/claims/{claim_row_id}/tamper", response_model=ClaimRecord, summary="DEMO ONLY: flip one telemetry byte and re-verify")
