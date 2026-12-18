@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VIXION</string>
+
+    <string name="coaching_good">Keep the item in the box and the phone facing straight.</string>
+    <string name="coaching_dont_tilt">Slide sideways — don’t tilt</string>
+    <string name="coaching_move_slower">Move slower</string>
+    <string name="coaching_blurry">Image is blurry. Hold steady and add light.</string>
+
+    <string name="action_start_sweep">Start sweep</string>
+    <string name="action_finish_sweep">Finish sweep</string>
+    <string name="action_analyzing">Analyzing…</string>
+    <string name="action_fallback">Can’t perform motion sweep? Switch to standard review</string>
+    <string name="action_new_capture">New capture</string>
+    <string name="action_submit">Sign and send to verifier</string>
+    <string name="action_credits">Credits and licenses</string>
+    <string name="action_back">Back</string>
+    <string name="label_judge_debug">Judge Debug View</string>
+    <string name="label_claim_id">Claim ID</string>
+    <string name="label_claim_id_auto">Claim ID: a new one is generated for every sweep</string>
+    <string name="label_claim_id_override">Claim ID override (developer; blank = auto per sweep)</string>
+    <string name="label_capture_label">Ground-truth label (developer; signed into telemetry)</string>
+    <string name="label_capture_label_release">Ground-truth labels are only available in debug builds.</string>
+    <string name="result_claim_id">Claim %1$s</string>
+    <string name="result_claim_label">Dev label: %1$s</string>
+    <string name="result_on_device">On-device assessment of this capture. The verifier checks the provenance of the submitted record.</string>
+    <string name="submit_claim_recorded">Verifier recorded claim %1$s</string>
+    <string name="submit_provenance_ok">Verifier confirmed the submitted record’s provenance checks.</string>
+    <string name="submit_provenance_failed">The submitted record failed the verifier’s provenance checks.</string>
+    <string name="submit_claim_mismatch">Warning: verifier recorded claim %1$s but this sweep was sent as %2$s</string>
+    <string name="label_order_value">Order value (INR)</string>
+    <string name="label_base_url">Verifier base URL</string>
+    <string name="hint_place_item">Center a well-lit, textured item and tap Start sweep. Hold still until prompted, then slide slowly sideways as the movement ring fills. Keep the phone facing the same direction. The sweep ends automatically at the target or after %1$.0f s.</string>
+    <string name="stage_finding_keyframe">Hold still…</string>
+    <string name="stage_waiting_for_motion">Now slide slowly sideways</string>
+    <string name="stage_sweeping">Keep sliding slowly</string>
+    <string name="stage_hold_at_target">Target reached. Hold still.</string>
+    <string name="sweep_tracked_details">%1$d tracked details</string>
+
+    <string name="permission_needed">Camera access is needed to capture the item.</string>
+    <string name="action_grant">Grant camera access</string>
+
+    <string name="model_loading">Loading depth model…</string>
+    <string name="model_ready">Depth model ready (%1$s)</string>
+    <string name="model_missing">Depth model not found. Run \"gradlew downloadDepthModel\" and rebuild. Standard review still works.</string>
+    <string name="model_failed">Depth model failed to load: %1$s</string>
+
+    <string name="failure_no_keyframe">Could not find a steady, sharp starting frame. Try again with more light. Measured: %1$s</string>
+    <string name="failure_lost_item_tracking">Too few details stayed in view. Start with the item centered and textured details visible throughout the box. Use a short sideways slide. Measured: %1$s</string>
+    <string name="failure_no_motion">No sideways movement was seen after the start frame. Tap Start, then slide the phone sideways. Measured: %1$s</string>
+    <string name="failure_gyro">This phone has no usable gyroscope, so the motion sweep cannot run.</string>
+    <string name="failure_camera">Camera is not ready yet.</string>
+    <string name="failure_camera_bind">Camera could not start: %1$s</string>
+    <string name="camera_starting">Starting camera…</string>
+    <string name="failure_frame_aspect">This camera does not offer a full-sensor 4:3 analysis stream, so the sweep cannot be checked on this phone.</string>
+    <string name="failure_generic">Something went wrong: %1$s</string>
+    <string name="failure_claim_id">Claim ID override "%1$s" is not valid: use 1-64 letters, digits, - or _ (or leave it blank).</string>
+
+    <string name="verdict_passed">Capture checks passed</string>
+    <string name="verdict_passed_detail">The motion and depth signals met the capture thresholds. Continue with ordinary claim review.</string>
+    <string name="verdict_insufficient">Insufficient evidence</string>
+    <string name="verdict_insufficient_detail">The assessment could not classify this capture. Retry the sweep or route the claim to human review.</string>
+    <string name="verdict_recapture">Recapture suspected</string>
+    <string name="verdict_recapture_detail">The capture showed signals consistent with a screen or print replay. Retry the sweep or route the claim to human review.</string>
+    <string name="verdict_fallback">Standard review requested</string>
+    <string name="verdict_fallback_detail">No motion check was performed. A reviewer will assess this claim manually.</string>
+
+    <string name="reason_few_keypoints">Too few trackable details in the box. Use a textured, well-lit item.</string>
+    <string name="reason_coverage">Details were not spread across the box.</string>
+    <string name="reason_translation">Not enough sideways movement was detected.</string>
+    <string name="reason_gyro_sync">Camera and motion sensor clocks could not be aligned on this phone.</string>
+    <string name="reason_homography_fit_failed">The app could not fit a motion model to the surviving tracks. Retry with the item well lit and in view.</string>
+    <string name="reason_degenerate_homography">The motion fit was degenerate (implausible residual or no consistent fit), so it cannot count as 3-D evidence. Retry with a slower, steady sideways slide.</string>
+    <string name="reason_violations">Too much of the sweep was tilted or too fast.</string>
+    <string name="reason_flat">The scene has almost no depth variation to check.</string>
+    <string name="reason_degenerate">Depth comparison was not computable.</string>
+    <string name="reason_uncertain">The measurements fall between the pass and suspect thresholds.</string>
+
+    <string name="gates_title">Checks (measured vs. required)</string>
+    <string name="gate_failed_line">Stopped at: %1$s — measured %2$s, required %3$s</string>
+    <string name="gate_values">measured %1$s | required %2$s</string>
+    <string name="gate_timing">Sweep timing: held %1$.1f s, slid %2$.1f s over %3$d frames, %4$.1f fps</string>
+    <string name="gate_pass">PASS</string>
+    <string name="gate_fail">FAIL</string>
+    <string name="gate_skipped">not evaluated</string>
+    <string name="gate_gyro_sync">Gyro / camera clock</string>
+    <string name="gate_keypoints">Keypoints in box</string>
+    <string name="gate_coverage">Quadrant coverage</string>
+    <string name="gate_translation">Sideways translation</string>
+    <string name="gate_violations">Tilt / too-fast frames</string>
+    <string name="gate_homography">Homography fit</string>
+    <string name="gate_homography_sanity">Homography sanity (DEGENERATE_HOMOGRAPHY)</string>
+    <string name="gate_depth_variance">Depth variation (flat scene)</string>
+    <string name="gate_correlation">Depth vs. parallax correlation</string>
+    <string name="gate_score">Fused score</string>
+
+    <string name="signals_title">Measurements</string>
+    <string name="signal_rho">Spearman rho (depth vs. parallax)</string>
+    <string name="signal_residual">ROI homography residual (px)</string>
+    <string name="signal_variance">Depth variance</string>
+    <string name="signal_keypoints">ROI keypoints</string>
+    <string name="signal_backend">Inference backend</string>
+    <string name="signal_latency">Analysis latency (ms)</string>
+    <string name="not_computed">not computed</string>
+
+    <string name="submit_in_flight">Contacting verifier…</string>
+    <string name="submit_result">Verifier answered HTTP %1$d: %2$s</string>
+    <string name="submit_failed">Not sent: %1$s</string>
+
+    <string name="debug_keyframe">Keyframe, ROI and flow vectors</string>
+    <string name="debug_heatmap">Depth heatmap (blue far, red near)</string>
+    <string name="debug_stats">Latency %1$d ms (depth %2$s ms) | %3$d frames at %4$.1f fps\nBorder residual %5$s px | lateral parallax %6$.1f px | quadrants %7$d\nJava heap %8$d MB | native heap %9$d MB</string>
+
+    <string name="credits_title">Credits and licenses</string>
+    <string name="credits_opencv">OpenCV — Apache License 2.0</string>
+    <string name="credits_onnx">ONNX Runtime — MIT License</string>
+    <string name="credits_depth">Depth Anything V2 Small — Apache License 2.0 (model weights; the larger V2 variants are non-commercial)</string>
+    <string name="credits_camerax">AndroidX CameraX, Compose and Lifecycle — Apache License 2.0</string>
+    <string name="credits_kotlin">Kotlin, kotlinx.coroutines and kotlinx.serialization — Apache License 2.0</string>
+
+    <string name="label_developer_mode">Developer mode (calibration recorder)</string>
+    <string name="action_open_recorder">Open clip recorder</string>
+
+    <string name="rec_title">Clip recorder</string>
+    <string name="rec_label_real">Real</string>
+    <string name="rec_label_replay">Replay</string>
+    <string name="rec_split_calibration">Calibration</string>
+    <string name="rec_split_test">Test</string>
+    <string name="rec_scene">Scene (item and background)</string>
+    <string name="rec_device">Device or screen name</string>
+    <string name="rec_record">Record clip (up to %1$.0f s)</string>
+    <string name="rec_recording">Recording\u2026 %1$.1f s</string>
+    <string name="rec_stop">Stop now</string>
+    <string name="rec_stop_wait">Stop (after %1$.1f s)</string>
+    <string name="rec_sanity_rotation">Sanity: rotation-only</string>
+    <string name="rec_sanity_static">Sanity: static hold</string>
+    <string name="rec_sanity_note">Sanity clips go to sanity_manifest.csv and never into the metrics manifest.</string>
+    <string name="rec_tilting">Slide sideways \u2014 don\u2019t tilt</string>
+    <string name="rec_gates_note">Live gate here is gyro-only (tilt). Blur and speed are not measured while recording.</string>
+    <string name="rec_folder">Folder: %1$s</string>
+    <string name="rec_clips">Recorded clips</string>
+    <string name="rec_delete">Delete</string>
+    <string name="rec_stab_ok">Stabilization reported OFF by the camera.</string>
+    <string name="rec_stab_pending">Stabilization state not reported yet.</string>
+    <string name="rec_stab_video_on">WARNING: this phone is still applying video stabilization despite the request to turn it off. Gyro-based results from these clips will be unreliable.</string>
+    <string name="rec_stab_ois_on">WARNING: optical stabilization (OIS) is still active despite the request to turn it off. Clips will not match the gyro model.</string>
+    <string name="rec_camera_warning">WARNING: this may not be the main 1x rear camera (%1$s).</string>
+</resources>
