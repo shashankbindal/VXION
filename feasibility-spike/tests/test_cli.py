@@ -18,7 +18,7 @@ def fake_row(i, label, split, scene, synthetic=True, device="d"):
     return {"clip_id": f"c{i}", "label": label, "split": split, "scene": scene, "device": device,
             "synthetic": synthetic, "rotation_source": "gyro", "gate_pass": True, "gate_reason": "ok",
             "r_h_roi": 20.0 if label == "real" else 0.1, "rho_s": 0.8 if label == "real" else 0.0,
-            "depth_variance": 0.2, "geometry_ms": 100.0, "depth_ms": 300.0}
+            "depth_variance": 0.2, "trans_px": 100.0, "geometry_ms": 100.0, "depth_ms": 300.0}
 
 
 def write_rows(path, rows):

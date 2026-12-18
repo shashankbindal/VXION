@@ -16,7 +16,7 @@ EPS_FLAT = Params().eps_flat
 
 def row(label, r_h, rho=0.5, var=0.2, gate=True):
     return {"label": label, "r_h_roi": r_h, "rho_s": rho, "depth_variance": var, "gate_pass": gate,
-            "geometry_ms": 100.0, "depth_ms": 400.0}
+            "trans_px": 80.0, "geometry_ms": 100.0, "depth_ms": 400.0}
 
 
 def test_fused_score_bounds_and_weights():
@@ -46,8 +46,10 @@ def test_sane_border_leakage_matches_android_and_precedes_correlation():
     f = Fusion(0.5, 6.0, 0.3, 0.6)
     claim = row("replay", 0.5, None) | {"r_h_border": 5.0, "border_homography_sane": True}
     assert verdict(claim, f, True, EPS_FLAT) == RECAPTURE
-    assert verdict(claim | {"depth_variance": 0.0}, f, True, EPS_FLAT) == INSUFFICIENT
+    assert verdict(claim | {"depth_variance": 0.0}, f, True, EPS_FLAT) == RECAPTURE   # decided before the depth gates
     assert verdict(claim | {"border_homography_sane": False}, f, True, EPS_FLAT) == INSUFFICIENT
+    assert verdict(claim, f, False, EPS_FLAT) == RECAPTURE                            # a geometry gate: no depth needed
+    assert verdict(claim | {"r_h_roi": 3.0}, f, False, EPS_FLAT) == INSUFFICIENT     # ROI above the planar ceiling: scored
     assert evaluate([row("real", 5.0, 0.8), claim], f, True, EPS_FLAT)["replay_caught_rate"] == 1.0
 
 
