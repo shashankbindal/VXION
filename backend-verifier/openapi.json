@@ -1,0 +1,599 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "VIXION Backend Verifier",
+        "version": "1.0.0"
+    },
+    "paths": {
+        "/api/v1/challenge": {
+            "post": {
+                "summary": "Challenge",
+                "operationId": "challenge_api_v1_challenge_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChallengeRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChallengeResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/verify": {
+            "post": {
+                "summary": "Verify",
+                "operationId": "verify_api_v1_verify_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/VerifyRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ClaimRecord"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/claims": {
+            "get": {
+                "summary": "List Claims",
+                "operationId": "list_claims_api_v1_claims_get",
+                "parameters": [
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 500,
+                            "minimum": 1,
+                            "default": 100,
+                            "title": "Limit"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ClaimRecord"
+                                    },
+                                    "title": "Response List Claims Api V1 Claims Get"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/claims/{claim_row_id}": {
+            "get": {
+                "summary": "Get Claim",
+                "operationId": "get_claim_api_v1_claims__claim_row_id__get",
+                "parameters": [
+                    {
+                        "name": "claim_row_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Claim Row Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ClaimRecord"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/claims/{claim_row_id}/image": {
+            "get": {
+                "summary": "Claim Image",
+                "operationId": "claim_image_api_v1_claims__claim_row_id__image_get",
+                "parameters": [
+                    {
+                        "name": "claim_row_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Claim Row Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "image/jpeg": {}
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/claims/{claim_row_id}/tamper": {
+            "post": {
+                "summary": "DEMO ONLY: flip one telemetry byte and re-verify",
+                "description": "Demo-only; mounted only when VIXION_DEMO=1. Corrupts the stored telemetry.",
+                "operationId": "tamper_claim_api_v1_claims__claim_row_id__tamper_post",
+                "parameters": [
+                    {
+                        "name": "claim_row_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Claim Row Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ClaimRecord"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "CaptureLabel": {
+                "type": "string",
+                "enum": [
+                    "real",
+                    "screen_replay",
+                    "print_replay",
+                    "flat_legit",
+                    "unlabeled"
+                ],
+                "title": "CaptureLabel",
+                "description": "Developer-mode ground truth signed into the telemetry by debug builds; absent in the normal flow."
+            },
+            "ChallengeRequest": {
+                "properties": {
+                    "claim_id": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "pattern": "^[A-Za-z0-9_-]+$",
+                        "title": "Claim Id"
+                    },
+                    "order_value_inr": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0.0,
+                        "title": "Order Value Inr"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "claim_id",
+                    "order_value_inr"
+                ],
+                "title": "ChallengeRequest"
+            },
+            "ChallengeResponse": {
+                "properties": {
+                    "claim_id": {
+                        "type": "string",
+                        "title": "Claim Id"
+                    },
+                    "nonce": {
+                        "type": "string",
+                        "title": "Nonce"
+                    },
+                    "expires_at_utc": {
+                        "type": "string",
+                        "title": "Expires At Utc"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "claim_id",
+                    "nonce",
+                    "expires_at_utc"
+                ],
+                "title": "ChallengeResponse"
+            },
+            "ClaimRecord": {
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "title": "Id"
+                    },
+                    "claim_id": {
+                        "type": "string",
+                        "title": "Claim Id"
+                    },
+                    "nonce": {
+                        "type": "string",
+                        "title": "Nonce"
+                    },
+                    "schema_version": {
+                        "type": "string",
+                        "title": "Schema Version"
+                    },
+                    "verdict": {
+                        "$ref": "#/components/schemas/Verdict"
+                    },
+                    "signals": {
+                        "additionalProperties": true,
+                        "type": "object",
+                        "title": "Signals"
+                    },
+                    "device": {
+                        "additionalProperties": true,
+                        "type": "object",
+                        "title": "Device"
+                    },
+                    "received_at_utc": {
+                        "type": "string",
+                        "title": "Received At Utc"
+                    },
+                    "nonce_ok": {
+                        "type": "boolean",
+                        "title": "Nonce Ok"
+                    },
+                    "signature_valid": {
+                        "type": "boolean",
+                        "title": "Signature Valid"
+                    },
+                    "verified": {
+                        "type": "boolean",
+                        "title": "Verified"
+                    },
+                    "reason": {
+                        "$ref": "#/components/schemas/Reason"
+                    },
+                    "attestation": {
+                        "type": "string",
+                        "enum": [
+                            "present",
+                            "absent"
+                        ],
+                        "title": "Attestation"
+                    },
+                    "attestation_security_level": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Attestation Security Level"
+                    },
+                    "attestation_challenge_match": {
+                        "anyOf": [
+                            {
+                                "type": "boolean"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Attestation Challenge Match"
+                    },
+                    "payload_sha256": {
+                        "type": "string",
+                        "title": "Payload Sha256"
+                    },
+                    "tampered": {
+                        "type": "boolean",
+                        "title": "Tampered"
+                    },
+                    "image_url": {
+                        "type": "string",
+                        "title": "Image Url"
+                    },
+                    "capture_label": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/CaptureLabel"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Developer-mode label authenticated by the telemetry signature, when available."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "id",
+                    "claim_id",
+                    "nonce",
+                    "schema_version",
+                    "verdict",
+                    "signals",
+                    "device",
+                    "received_at_utc",
+                    "nonce_ok",
+                    "signature_valid",
+                    "verified",
+                    "reason",
+                    "attestation",
+                    "attestation_security_level",
+                    "attestation_challenge_match",
+                    "payload_sha256",
+                    "tampered",
+                    "image_url"
+                ],
+                "title": "ClaimRecord"
+            },
+            "HTTPValidationError": {
+                "properties": {
+                    "detail": {
+                        "items": {
+                            "$ref": "#/components/schemas/ValidationError"
+                        },
+                        "type": "array",
+                        "title": "Detail"
+                    }
+                },
+                "type": "object",
+                "title": "HTTPValidationError"
+            },
+            "Reason": {
+                "type": "string",
+                "enum": [
+                    "OK",
+                    "NONCE_UNKNOWN",
+                    "NONCE_CLAIM_MISMATCH",
+                    "NONCE_EXPIRED",
+                    "NONCE_REUSED",
+                    "CERT_CHAIN_INVALID",
+                    "ATTESTATION_CHALLENGE_MISMATCH",
+                    "SIGNATURE_INVALID",
+                    "TELEMETRY_MISMATCH"
+                ],
+                "title": "Reason"
+            },
+            "ValidationError": {
+                "properties": {
+                    "loc": {
+                        "items": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        "type": "array",
+                        "title": "Location"
+                    },
+                    "msg": {
+                        "type": "string",
+                        "title": "Message"
+                    },
+                    "type": {
+                        "type": "string",
+                        "title": "Error Type"
+                    },
+                    "input": {
+                        "title": "Input"
+                    },
+                    "ctx": {
+                        "type": "object",
+                        "title": "Context"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "loc",
+                    "msg",
+                    "type"
+                ],
+                "title": "ValidationError"
+            },
+            "Verdict": {
+                "type": "string",
+                "enum": [
+                    "CAPTURE_CHECKS_PASSED",
+                    "RECAPTURE_SUSPECTED",
+                    "INSUFFICIENT_EVIDENCE",
+                    "ACCESSIBLE_FALLBACK"
+                ],
+                "title": "Verdict"
+            },
+            "VerifyRequest": {
+                "properties": {
+                    "schema_version": {
+                        "type": "string",
+                        "title": "Schema Version"
+                    },
+                    "claim_id": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "pattern": "^[A-Za-z0-9_-]+$",
+                        "title": "Claim Id"
+                    },
+                    "nonce": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$",
+                        "title": "Nonce"
+                    },
+                    "verdict": {
+                        "$ref": "#/components/schemas/Verdict"
+                    },
+                    "signals": {
+                        "additionalProperties": true,
+                        "type": "object",
+                        "title": "Signals"
+                    },
+                    "device": {
+                        "additionalProperties": true,
+                        "type": "object",
+                        "title": "Device"
+                    },
+                    "telemetry": {
+                        "additionalProperties": true,
+                        "type": "object",
+                        "title": "Telemetry"
+                    },
+                    "keyframe_jpeg_b64": {
+                        "type": "string",
+                        "format": "base64",
+                        "contentMediaType": "application/octet-stream",
+                        "title": "Keyframe Jpeg B64"
+                    },
+                    "signature_b64": {
+                        "type": "string",
+                        "format": "base64",
+                        "contentMediaType": "application/octet-stream",
+                        "title": "Signature B64"
+                    },
+                    "attestation_cert_chain_b64": {
+                        "items": {
+                            "type": "string",
+                            "format": "base64",
+                            "contentMediaType": "application/octet-stream"
+                        },
+                        "type": "array",
+                        "maxItems": 10,
+                        "minItems": 1,
+                        "title": "Attestation Cert Chain B64"
+                    },
+                    "capture_label": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/CaptureLabel"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Developer-mode ground-truth label. When present it must equal telemetry.capture_label (signed); when absent the telemetry must not carry one."
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "schema_version",
+                    "claim_id",
+                    "nonce",
+                    "verdict",
+                    "signals",
+                    "device",
+                    "telemetry",
+                    "keyframe_jpeg_b64",
+                    "signature_b64",
+                    "attestation_cert_chain_b64"
+                ],
+                "title": "VerifyRequest",
+                "description": "Signed payload: h = SHA-256(JPEG || canonical_json(telemetry))."
+            }
+        }
+    }
+}
