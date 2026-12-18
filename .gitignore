@@ -1,0 +1,10 @@
+.claude/
+*.log
+*.db
+.kotlin/
+.env
+.env.*
+!.env.example
+clips/
+rows.jsonl
+.DS_Store
