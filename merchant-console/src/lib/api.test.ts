@@ -143,3 +143,30 @@ describe("claimImageUrl", () => {
     expect(claimImageUrl("A/B")).toMatch(/\/api\/v1\/claims\/A%2FB\/image$/);
   });
 });
+
+describe("optional trust and integrity fields", () => {
+  const minimal = {
+    id: "u", claim_id: "C", verdict: "CAPTURE_CHECKS_PASSED", signals: {}, device: {}, received_at_utc: "t",
+    nonce_ok: true, signature_valid: true, verified: true, reason: "OK", attestation: "absent",
+    attestation_security_level: null, attestation_challenge_match: null, payload_sha256: "x", tampered: false,
+  };
+  const integrity = {
+    hash_algorithm: "SHA-256", payload_sha256: "aa", jpeg_sha256: "bb", telemetry_sha256: "cc", attestation_trust: "UNANCHORED",
+    steps: [{ id: "SIGNATURE", status: "PASSED", reason: null, detail: null }, { id: "FUTURE_STEP", status: "FAILED", reason: "NEW_REASON", detail: "d" }],
+  };
+  it("parses them when present, ignoring unknown fields", () => {
+    const claim = parseClaim({ ...minimal, new_field: 1, attestation_trust: "UNANCHORED", integrity });
+    expect(claim.attestationTrust).toBe("UNANCHORED");
+    expect(claim.integrity).toMatchObject({ payloadSha256: "aa", jpegSha256: "bb", telemetrySha256: "cc", attestationTrust: "UNANCHORED" });
+    expect(claim.integrity?.steps[1]).toEqual({ id: "FUTURE_STEP", status: "FAILED", reason: "NEW_REASON", detail: "d" });
+  });
+  it("treats null as absent and never fails the claim on bad values", () => {
+    expect(parseClaim({ ...minimal, attestation_trust: null, integrity: null })).toMatchObject({ attestationTrust: undefined, integrity: undefined });
+    const bad = parseClaim({ ...minimal, attestation_trust: "WEIRD", integrity: { payload_sha256: 5, steps: "no" } });
+    expect(bad.attestationTrust).toBeUndefined();
+    expect(bad.integrity).toBeUndefined();
+    const partial = parseClaim({ ...minimal, integrity: { payload_sha256: "aa", attestation_trust: 7, steps: [null, { id: "X", status: "MAYBE" }, { id: "SIGNATURE", status: "PASSED" }] } });
+    expect(partial.integrity?.steps).toEqual([{ id: "SIGNATURE", status: "PASSED", reason: null, detail: null }]);
+    expect(partial.integrity?.attestationTrust).toBeUndefined();
+  });
+});

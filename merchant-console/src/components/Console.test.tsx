@@ -65,7 +65,7 @@ describe("Console", () => {
     await userEvent.click(screen.getByRole("button", { name: /CLM-OLD/ }));
     expect(screen.getByRole("heading", { name: "CLM-OLD" })).toBeInTheDocument();
     expect(screen.getByText("Proceed to ordinary claim checks")).toBeInTheDocument();
-    expect(screen.getByText("Signature does not match the payload")).toBeInTheDocument();
+    expect(screen.getAllByText("Signature does not match the payload").length).toBeGreaterThan(0);
     expect(screen.getByText(/cdcdcdcdcdcd/)).toBeInTheDocument();
     expect(screen.getAllByText("SIGNATURE FAILED").length).toBeGreaterThan(0);
     expect(screen.getByRole("meter", { name: "ROI homography residual" })).toHaveAttribute("aria-valuenow", "0.4");
@@ -92,7 +92,7 @@ describe("Console", () => {
     })]);
     render(<Console />);
     expect(await screen.findByRole("heading", { name: "Signed capture diagnostics" })).toBeInTheDocument();
-    expect(screen.getByText("homography sanity")).toBeInTheDocument();
+    expect(screen.getByText("Homography sanity")).toBeInTheDocument();
     expect(screen.getByText("100 px maximum")).toBeInTheDocument();
   });
 
@@ -107,5 +107,64 @@ describe("Console", () => {
     render(<Console />);
     await userEvent.click(await screen.findByRole("button", { name: /Tamper 1 byte/ }));
     await waitFor(() => expect(screen.queryByRole("button", { name: /Tamper 1 byte/ })).not.toBeInTheDocument());
+  });
+});
+
+describe("Console review workflow", () => {
+  it("shows the timeline and explanation", async () => {
+    mockApi([claim("CLM-F", { signals: { roi_homography_residual: 2 } })]);
+    render(<Console />);
+    expect(await screen.findByRole("heading", { name: "Evidence timeline" })).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem").some((li) => li.textContent?.includes("Signature matches the payload"))).toBe(true);
+    expect(screen.getByText(/decision stays with you/)).toBeInTheDocument();
+  });
+
+  it("shows real integrity steps, honest UNANCHORED wording, the full hash and readable new reasons", async () => {
+    mockApi([claim("CLM-I", {
+      attestation_trust: "UNANCHORED",
+      integrity: {
+        hash_algorithm: "SHA-256", payload_sha256: "cd".repeat(32), jpeg_sha256: "ee", telemetry_sha256: "ff", attestation_trust: "UNANCHORED",
+        steps: [
+          { id: "ATTESTATION_ANCHOR", status: "WARNING", reason: null, detail: "No Google roots configured" },
+          { id: "SIGNATURE", status: "PASSED", reason: null, detail: null },
+        ],
+      },
+      signals: { capture_diagnostics: { assessment_reason: "LOW_RELIEF_EVIDENCE", deciding_check: { id: "DEPTH_VETO", measured: "0.1", required: "0.24" } } },
+    })]);
+    render(<Console />);
+    expect(await screen.findByText("Chain checked against Google's roots")).toBeInTheDocument();
+    expect(screen.getByText("No Google roots configured")).toBeInTheDocument();
+    expect(screen.getByText(/internally consistent, but it was not checked against Google's roots/)).toBeInTheDocument();
+    expect(screen.getByText("cd".repeat(32))).toBeInTheDocument();
+    expect(screen.getByText(/Too little depth to tell a flat picture/)).toBeInTheDocument();
+    expect(screen.getByText(/Depth model cross-check/)).toBeInTheDocument();
+  });
+
+  it("filters by verdict from the summary strip and offers a way back", async () => {
+    mockApi([claim("CLM-R"), claim("CLM-P", { verdict: "CAPTURE_CHECKS_PASSED" })]);
+    render(<Console />);
+    await screen.findByRole("button", { name: /CLM-R/ });
+    await userEvent.click(screen.getByRole("button", { name: /Insufficient evidence/ }));
+    expect(screen.getByText(/No claims have this verdict/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show all claims" }));
+    expect(screen.getAllByRole("button", { name: /CLM-/ })).toHaveLength(2);
+  });
+
+  it("sorts oldest first on request", async () => {
+    mockApi([claim("CLM-NEW", { received_at_utc: "2026-12-19T11:00:00Z" }), claim("CLM-OLD", { received_at_utc: "2026-12-19T08:00:00Z" })]);
+    render(<Console />);
+    await screen.findByRole("button", { name: /CLM-NEW/ });
+    await userEvent.selectOptions(screen.getByLabelText("Sort by time"), "oldest");
+    const rows = screen.getAllByRole("button", { name: /CLM-(NEW|OLD)/ });
+    expect(rows[0]).toHaveTextContent("CLM-OLD");
+  });
+
+  it("exports the selected claim as JSON", async () => {
+    mockApi([claim("CLM-X")]);
+    const createObjectURL = vi.fn(() => "blob:x");
+    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL: vi.fn() });
+    render(<Console />);
+    await userEvent.click(await screen.findByRole("button", { name: "Export evidence (JSON)" }));
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
   });
 });

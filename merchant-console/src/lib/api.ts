@@ -32,6 +32,30 @@ export type Reason = (typeof REASONS)[number];
 export const SECURITY_LEVELS = ["SOFTWARE", "TRUSTED_ENVIRONMENT", "STRONGBOX"] as const;
 export type SecurityLevel = (typeof SECURITY_LEVELS)[number];
 
+export const ATTESTATION_TRUSTS = ["TRUSTED", "UNANCHORED", "SOFTWARE_ONLY", "UNTRUSTED", "ABSENT"] as const;
+export type AttestationTrust = (typeof ATTESTATION_TRUSTS)[number];
+
+export const STEP_STATUSES = ["PASSED", "FAILED", "WARNING", "SKIPPED"] as const;
+export type StepStatus = (typeof STEP_STATUSES)[number];
+
+export interface IntegrityStep {
+  /** Kept as a string so a step id added by a newer backend still renders. */
+  id: string;
+  status: StepStatus;
+  /** Backend reason code when the step failed; a string so unknown codes survive. */
+  reason: string | null;
+  detail: string | null;
+}
+
+export interface Integrity {
+  hashAlgorithm?: string;
+  payloadSha256: string;
+  jpegSha256?: string;
+  telemetrySha256?: string;
+  attestationTrust?: AttestationTrust;
+  steps: IntegrityStep[];
+}
+
 export interface CaptureDiagnostics {
   assessmentReason?: string;
   decidingCheck?: { id: string; measured: string; required: string };
@@ -74,6 +98,10 @@ export interface Claim {
   attestationChallengeMatch: boolean | null;
   payloadSha256: string;
   tampered: boolean;
+  /** Absent for claims stored before the backend recorded it. */
+  attestationTrust?: AttestationTrust;
+  /** Absent for claims stored before the integrity record existed. */
+  integrity?: Integrity;
 }
 
 export type TamperResult = "applied" | "unavailable";
@@ -149,6 +177,30 @@ function parseCaptureDiagnostics(signals: Raw): CaptureDiagnostics | undefined {
   };
 }
 
+function parseIntegrityStep(input: unknown): IntegrityStep | undefined {
+  if (!isRecord(input) || !isString(input.id) || !oneOf(STEP_STATUSES)(input.status)) return undefined;
+  return {
+    id: input.id,
+    status: input.status,
+    reason: isString(input.reason) ? input.reason : null,
+    detail: isString(input.detail) ? input.detail : null,
+  };
+}
+
+/** Optional and best-effort: anything malformed yields undefined rather than failing the claim. */
+function parseIntegrity(input: unknown): Integrity | undefined {
+  if (!isRecord(input) || !isString(input.payload_sha256) || !Array.isArray(input.steps)) return undefined;
+  const text = (key: string) => (isString(input[key]) ? input[key] : undefined);
+  return {
+    hashAlgorithm: text("hash_algorithm"),
+    payloadSha256: input.payload_sha256,
+    jpegSha256: text("jpeg_sha256"),
+    telemetrySha256: text("telemetry_sha256"),
+    attestationTrust: oneOf(ATTESTATION_TRUSTS)(input.attestation_trust) ? input.attestation_trust : undefined,
+    steps: input.steps.flatMap((step) => parseIntegrityStep(step) ?? []),
+  };
+}
+
 export function parseClaim(input: unknown): Claim {
   const raw = record(input, "claim");
   const signals = record(raw.signals, "signals");
@@ -186,6 +238,8 @@ export function parseClaim(input: unknown): Claim {
     attestationChallengeMatch: field(raw, "attestation_challenge_match", nullable(isBoolean), "a boolean or null"),
     payloadSha256: field(raw, "payload_sha256", isString, "a string"),
     tampered: field(raw, "tampered", isBoolean, "a boolean"),
+    attestationTrust: oneOf(ATTESTATION_TRUSTS)(raw.attestation_trust) ? raw.attestation_trust : undefined,
+    integrity: parseIntegrity(raw.integrity),
   };
 }
 

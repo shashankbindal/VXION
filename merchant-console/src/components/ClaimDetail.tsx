@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { type Claim, claimImageUrl } from "@/lib/api";
-import { reasonText, verdictCopy, verification } from "@/lib/verdict";
+import { downloadEvidence } from "@/lib/evidence";
+import { attestationTrustCopy, checkLabel, reasonText, verdictCopy, verification } from "@/lib/verdict";
 import { Chip } from "./Chip";
 import { Gauge } from "./Gauge";
+import { Timeline } from "./Timeline";
 
 interface ClaimDetailProps {
   claim: Claim;
@@ -22,6 +24,7 @@ export function ClaimDetail({ claim, tamperAvailable, tamperError, tamperBusy, o
   const { signals, device } = claim;
   const diagnostics = claim.verified ? signals.captureDiagnostics : undefined;
   const decidingCheck = diagnostics?.decidingCheck;
+  const trust = attestationTrustCopy(claim);
   const hasSignals = claim.verdict !== "ACCESSIBLE_FALLBACK";
 
   return (
@@ -46,10 +49,19 @@ export function ClaimDetail({ claim, tamperAvailable, tamperError, tamperBusy, o
           ))}
         </ul>
         {failure && <p className="error-text">{failure}</p>}
+        <p className="explanation">{copy.explanation}</p>
+        {trust && (
+          <p className="trust">
+            <Chip tone={trust.tone}>Attestation: {trust.label}</Chip>
+            <span>{trust.text}</span>
+          </p>
+        )}
         <p className="muted hash">
-          Payload SHA-256 <code title={claim.payloadSha256}>{claim.payloadSha256.slice(0, 12)}…</code>
+          Payload SHA-256 <code className="hash-value" title="Full digest; select to copy">{claim.payloadSha256}</code>
         </p>
       </div>
+
+      <Timeline claim={claim} />
 
       <div className="evidence">
         <figure className="keyframe">
@@ -83,10 +95,10 @@ export function ClaimDetail({ claim, tamperAvailable, tamperError, tamperBusy, o
               {signals.roiHomographyResidual !== undefined && (
                 <Gauge
                   label="ROI homography residual"
-                  hint="Plane-fit error"
+                  hint="Plane-fit error, lower looks flatter"
                   value={signals.roiHomographyResidual}
                   min={0}
-                  max={10}
+                  max={diagnostics?.residualLimitPx ?? 10}
                   unit=" px"
                 />
               )}
@@ -107,9 +119,10 @@ export function ClaimDetail({ claim, tamperAvailable, tamperError, tamperBusy, o
         <section aria-labelledby="capture-diagnostics-title">
           <h3 id="capture-diagnostics-title">Signed capture diagnostics</h3>
           <dl className="facts">
+            {diagnostics.assessmentReason && <><dt>Assessment reason</dt><dd>{checkLabel(diagnostics.assessmentReason)}</dd></>}
             {decidingCheck && (
               <>
-                <dt>Deciding check</dt><dd>{decidingCheck.id.replaceAll("_", " ").toLowerCase()}</dd>
+                <dt>Deciding check</dt><dd>{checkLabel(decidingCheck.id)}</dd>
                 <dt>Measured</dt><dd>{decidingCheck.measured}</dd>
                 <dt>Required</dt><dd>{decidingCheck.required}</dd>
               </>
@@ -119,10 +132,17 @@ export function ClaimDetail({ claim, tamperAvailable, tamperError, tamperBusy, o
             {diagnostics.translationPx !== undefined && <><dt>Rotation-compensated movement</dt><dd>{diagnostics.translationPx.toFixed(1)} px</dd></>}
             {diagnostics.gyroRotationDeg !== undefined && <><dt>Gyro rotation</dt><dd>{diagnostics.gyroRotationDeg.toFixed(1)}°</dd></>}
             {diagnostics.roiFitMethod && <><dt>Fit method</dt><dd>{diagnostics.roiFitMethod.replaceAll("_", " ")}</dd></>}
+            {diagnostics.residualLimitPx !== undefined && <><dt>Residual limit</dt><dd>{diagnostics.residualLimitPx.toFixed(0)} px</dd></>}
             {diagnostics.roiInliers !== undefined && <><dt>ROI inliers</dt><dd>{diagnostics.roiInliers} / {signals.roiKeypoints ?? "—"}</dd></>}
           </dl>
         </section>
       )}
+
+      <section className="export" aria-labelledby="export-title">
+        <h3 id="export-title">Keep a record</h3>
+        <p className="muted">Saves this claim&apos;s evidence, timeline and verdict explanation as a JSON file. The keyframe image is not included.</p>
+        <button type="button" className="secondary" onClick={() => downloadEvidence(claim)}>Export evidence (JSON)</button>
+      </section>
 
       {tamperAvailable && (
         <section className="demo" aria-labelledby="demo-title">
