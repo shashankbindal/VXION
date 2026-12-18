@@ -1,0 +1,145 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError, claimImageUrl, fetchClaims, parseClaim, tamperClaim } from "./api";
+
+const wire = {
+  id: "7d4f0c1e-0000-4000-8000-000000000001",
+  claim_id: "CLM-1",
+  verdict: "CAPTURE_CHECKS_PASSED",
+  signals: {
+    spearman_rho: 0.74,
+    roi_homography_residual: 4.82,
+    depth_variance: 0.19,
+    roi_keypoints: 64,
+    inference_backend: "ONNX_CPU",
+    latency_ms: 620,
+  },
+  device: { model: "Test Device", os_version: "15" },
+  received_at_utc: "2026-12-19T10:00:00Z",
+  nonce_ok: true,
+  signature_valid: true,
+  verified: true,
+  reason: "OK",
+  attestation: "present",
+  attestation_security_level: "TRUSTED_ENVIRONMENT",
+  attestation_challenge_match: true,
+  payload_sha256: "ab".repeat(32),
+  tampered: false,
+  image_url: "/api/v1/claims/7d4f0c1e-0000-4000-8000-000000000001/image",
+};
+
+function mockFetch(response: Partial<Response> | Error) {
+  const fn = vi.fn(async () => {
+    if (response instanceof Error) throw response;
+    return response as Response;
+  });
+  vi.stubGlobal("fetch", fn);
+  return fn;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("parseClaim", () => {
+  it("maps the wire format to the client model", () => {
+    const claim = parseClaim(wire);
+    expect(claim.id).toBe(wire.id);
+    expect(claim.claimId).toBe("CLM-1");
+    expect(claim.receivedAt).toBe("2026-12-19T10:00:00Z");
+    expect(claim.attestationSecurityLevel).toBe("TRUSTED_ENVIRONMENT");
+    expect(claim.tampered).toBe(false);
+    expect(claim.signals.spearmanRho).toBe(0.74);
+    expect(claim.device.osVersion).toBe("15");
+    expect(claim.signatureValid).toBe(true);
+    expect(claim.reason).toBe("OK");
+  });
+
+  it("accepts partial signals and null attestation fields", () => {
+    const claim = parseClaim({
+      ...wire,
+      signals: { spearman_rho: 0.1 },
+      attestation: "absent",
+      attestation_security_level: null,
+      attestation_challenge_match: null,
+    });
+    expect(claim.signals.latencyMs).toBeUndefined();
+    expect(claim.attestationChallengeMatch).toBeNull();
+  });
+
+  it("accepts signed label values and handles older or unlabeled records", () => {
+    expect(parseClaim({ ...wire, capture_label: "unlabeled" }).captureLabel).toBe("unlabeled");
+    expect(parseClaim({ ...wire, capture_label: null }).captureLabel).toBeUndefined();
+    expect(parseClaim(wire).captureLabel).toBeUndefined();
+    expect(() => parseClaim({ ...wire, capture_label: "unknown" })).toThrow(/capture_label/);
+  });
+
+  it("reads signed capture diagnostics and leaves legacy claims usable", () => {
+    expect(parseClaim(wire).signals.captureDiagnostics).toBeUndefined();
+    const claim = parseClaim({
+      ...wire,
+      signals: {
+        ...wire.signals,
+        capture_diagnostics: {
+          deciding_check: { id: "HOMOGRAPHY_SANITY", measured: "160 px", required: "100 px maximum" },
+          residual_limit_px: 100,
+          gyro_rotation_deg: null,
+          roi_inliers: 12,
+        },
+      },
+    });
+    expect(claim.signals.captureDiagnostics).toMatchObject({
+      decidingCheck: { id: "HOMOGRAPHY_SANITY", measured: "160 px", required: "100 px maximum" },
+      residualLimitPx: 100,
+      roiInliers: 12,
+    });
+    expect(claim.signals.captureDiagnostics?.gyroRotationDeg).toBeUndefined();
+  });
+
+  it("rejects an unknown verdict", () => {
+    expect(() => parseClaim({ ...wire, verdict: "AUTO_APPROVED" })).toThrow(ApiError);
+  });
+
+  it("rejects a mistyped signal and an unknown reason", () => {
+    expect(() => parseClaim({ ...wire, signals: { latency_ms: "fast" } })).toThrow(/latency_ms/);
+    expect(() => parseClaim({ ...wire, reason: "WHATEVER" })).toThrow(/reason/);
+  });
+});
+
+describe("fetchClaims", () => {
+  it("returns parsed claims", async () => {
+    mockFetch({ ok: true, status: 200, json: async () => [wire] });
+    await expect(fetchClaims()).resolves.toHaveLength(1);
+  });
+
+  it("raises a readable error on HTTP failure", async () => {
+    mockFetch({ ok: false, status: 500 });
+    await expect(fetchClaims()).rejects.toThrow("HTTP 500");
+  });
+
+  it("raises a readable error when the verifier is unreachable", async () => {
+    mockFetch(new TypeError("network"));
+    await expect(fetchClaims()).rejects.toThrow(/Cannot reach the verifier/);
+  });
+});
+
+describe("tamperClaim", () => {
+  it("reports unavailable on 404 so the UI can hide the control", async () => {
+    mockFetch({ ok: false, status: 404 });
+    await expect(tamperClaim("CLM-1")).resolves.toBe("unavailable");
+  });
+
+  it("explains a repeat tamper (409)", async () => {
+    mockFetch({ ok: false, status: 409 });
+    await expect(tamperClaim("x")).rejects.toThrow(/already tampered/);
+  });
+
+  it("POSTs to the claim's tamper endpoint", async () => {
+    const fn = mockFetch({ ok: true, status: 200 });
+    await expect(tamperClaim("CLM 1")).resolves.toBe("applied");
+    expect(fn).toHaveBeenCalledWith(expect.stringMatching(/\/api\/v1\/claims\/CLM%201\/tamper$/), { method: "POST" });
+  });
+});
+
+describe("claimImageUrl", () => {
+  it("builds an encoded image URL", () => {
+    expect(claimImageUrl("A/B")).toMatch(/\/api\/v1\/claims\/A%2FB\/image$/);
+  });
+});
