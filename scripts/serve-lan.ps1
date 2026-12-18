@@ -66,6 +66,8 @@ if (-not $SkipBuild) {
 $env:VIXION_DEMO = '1'
 $env:VIXION_DB_PATH = Join-Path $env:TEMP 'vixion_dev.db'
 $env:VIXION_CORS_ORIGINS = "[`"http://localhost:$ConsolePort`",`"http://${Ip}:$ConsolePort`"]"
+$roots = Join-Path $root 'backend-verifier\certs\google_attestation_roots.pem'
+if (Test-Path $roots) { $env:VIXION_ATTESTATION_ROOTS_PATH = $roots }
 $python = (Get-Command python).Source
 Start-Process -FilePath $python -WorkingDirectory (Join-Path $root 'backend-verifier') -WindowStyle Hidden `
     -ArgumentList '-m', 'uvicorn', 'app.main:create_app', '--factory', '--host', '0.0.0.0', '--port', $ApiPort `

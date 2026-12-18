@@ -8,3 +8,7 @@
 clips/
 rows.jsonl
 .DS_Store
+
+# Local notes, not pushed
+PROJECT_STATUS.md
+POSITIONING.md
