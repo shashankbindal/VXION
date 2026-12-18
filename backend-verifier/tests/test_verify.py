@@ -198,6 +198,26 @@ def test_capture_label_absent_in_normal_flow(client, device):
     assert record["verified"] and record["capture_label"] is None
 
 
+# Diagnostics as signed by builds before `compensated_horizontal_px` existed; the signals bag is schemaless, so the new
+# optional field needs no schema change and an older claim must keep verifying byte for byte.
+OLD_DIAGNOSTICS = {"slide_ms": 3200, "observed_horizontal_px": 11.0, "translation_px": 179.0, "gyro_rotation_deg": 22.2}
+
+
+def test_diagnostics_without_compensated_horizontal_movement_still_verify(client, device):
+    record = post_verify(client, device.submission("CLM-1", request_nonce(client), capture_diagnostics=OLD_DIAGNOSTICS))
+    assert record["verified"] and record["signals"]["capture_diagnostics"] == OLD_DIAGNOSTICS
+
+
+def test_compensated_horizontal_movement_is_signed_and_returned(client, device):
+    diagnostics = OLD_DIAGNOSTICS | {"compensated_horizontal_px": 61.2346}
+    record = post_verify(client, device.submission("CLM-1", request_nonce(client), capture_diagnostics=diagnostics))
+    assert record["verified"] and record["signals"]["capture_diagnostics"]["compensated_horizontal_px"] == 61.2346
+
+    forged = device.submission("CLM-2", request_nonce(client, "CLM-2"), capture_diagnostics=diagnostics)
+    forged["signals"] = {**forged["signals"], "capture_diagnostics": diagnostics | {"compensated_horizontal_px": 99.0}}  # unsigned copy edited
+    assert post_verify(client, forged)["reason"] == "TELEMETRY_MISMATCH"
+
+
 def test_unsigned_capture_label_must_match_telemetry(client, device):
     payload = device.submission("CLM-1", request_nonce(client), capture_label="screen_replay")
     payload["capture_label"] = "real"  # relabelled after signing

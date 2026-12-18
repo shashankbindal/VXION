@@ -93,8 +93,11 @@ class Device:
             self.key.public_key(), self.attestation_challenge, root_key=self.root_key, at=self.at, security_level=self.security_level
         )
 
-    def submission(self, claim_id: str, nonce: str, jpeg: bytes = JPEG, capture_label: str | None = None) -> dict[str, Any]:
-        signals = {"spearman_rho": 0.74, "roi_homography_residual": 4.82, "latency_ms": 620}
+    def submission(self, claim_id: str, nonce: str, jpeg: bytes = JPEG, capture_label: str | None = None,
+                   capture_diagnostics: dict[str, Any] | None = None) -> dict[str, Any]:
+        signals: dict[str, Any] = {"spearman_rho": 0.74, "roi_homography_residual": 4.82, "latency_ms": 620}
+        if capture_diagnostics is not None:
+            signals["capture_diagnostics"] = capture_diagnostics
         verdict = "CAPTURE_CHECKS_PASSED"
         device = {"model": "Test Device", "os_version": "15"}
         telemetry = {

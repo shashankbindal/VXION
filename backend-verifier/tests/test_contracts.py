@@ -66,4 +66,5 @@ def test_unlabelled_kotlin_claim_carries_no_label_key():
     diagnostics = json.loads(LABELLED["verify_request_json"])["telemetry"]["signals"]["capture_diagnostics"]
     assert diagnostics["deciding_check"]["id"] == "HOMOGRAPHY_SANITY"
     assert diagnostics["residual_limit_px"] == 100.0
+    assert diagnostics["compensated_horizontal_px"] == 57.2346
     assert json.loads(LABELLED["verify_request_json"])["telemetry"]["capture_label"] == "screen_replay"
