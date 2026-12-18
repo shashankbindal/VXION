@@ -25,6 +25,15 @@ class Fusion:
     tau_high: float
 
 
+# Calibration v1 operating points. PRELIMINARY - 8 calibration clips, one replay screen, one phone, no sanity clips
+# yet. Source of truth: contracts/calibration_v1.json (tests/test_calibration_contract.py asserts equality; the
+# android-app FusionConfig defaults are asserted against the same file). Every other threshold is retained/uncalibrated.
+CALIBRATION_V1_GEOMETRY_ONLY = Fusion(w1=0.0, r_sat=4.0, tau_low=0.48447666974732795, tau_high=0.627387774158304)
+CALIBRATION_V1_GEOMETRY_DEPTH = Fusion(w1=0.8, r_sat=8.0, tau_low=0.2810947161329349, tau_high=0.4936003353901077)
+DEFAULT_FUSION = CALIBRATION_V1_GEOMETRY_ONLY  # depth correlation is not part of the default pass score (w1 = 0)
+DEFAULT_USE_DEPTH = False
+
+
 def fused_score(rho_s: float | None, r_roi: float, w1: float, r_sat: float) -> float:
     r_norm = float(np.clip(r_roi / r_sat, 0.0, 1.0))
     if w1 == 0.0:
