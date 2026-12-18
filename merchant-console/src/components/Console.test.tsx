@@ -96,6 +96,36 @@ describe("Console", () => {
     expect(screen.getByText("100 px maximum")).toBeInTheDocument();
   });
 
+  it("labels the movement numbers in plain language, each with its help text", async () => {
+    mockApi([claim("CLM-SWING", {
+      signals: {
+        capture_diagnostics: {
+          observed_horizontal_px: 11, compensated_horizontal_px: 61.2, translation_px: 179, gyro_rotation_deg: 22.2,
+        },
+      },
+    })]);
+    render(<Console />);
+    const expected: [string, string][] = [
+      ["Raw image movement", "11.0 px"],
+      ["Sideways movement, rotation removed", "61.2 px"],
+      ["Leftover movement after rotation removed", "179.0 px"],
+      ["Total phone rotation", "22.2°"],
+    ];
+    for (const [label, value] of expected) {
+      const term = (await screen.findByText(label, { exact: false, selector: "dt" })) as HTMLElement;
+      expect(term.nextElementSibling).toHaveTextContent(value);
+      expect(term.querySelector(".help")?.textContent?.length).toBeGreaterThan(20);
+    }
+  });
+
+  it("omits the rotation-removed sideways row for claims signed before the field existed", async () => {
+    mockApi([claim("CLM-OLD", { signals: { capture_diagnostics: { observed_horizontal_px: 54, translation_px: 130 } } })]);
+    render(<Console />);
+    expect(await screen.findByText("Raw image movement", { exact: false, selector: "dt" })).toBeInTheDocument();
+    expect(screen.queryByText("Sideways movement, rotation removed", { exact: false })).toBeNull();
+    expect(screen.queryByText("Total phone rotation", { exact: false })).toBeNull();
+  });
+
   it("keeps two submissions of one claim_id as separate rows", async () => {
     mockApi([claim("CLM-1", { id: "a" }), claim("CLM-1", { id: "b", received_at_utc: "2026-12-19T09:00:00Z" })]);
     render(<Console />);

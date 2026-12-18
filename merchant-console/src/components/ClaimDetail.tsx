@@ -8,6 +8,43 @@ import { Chip } from "./Chip";
 import { Gauge } from "./Gauge";
 import { Timeline } from "./Timeline";
 
+/** The movement numbers a reviewer compares; each has a one-line meaning because the raw field names are not self-explanatory. */
+const MOVEMENT_FACTS = [
+  {
+    key: "observedHorizontalPx",
+    label: "Raw image movement",
+    help: "Sideways shift of the item in the image, not corrected for the phone turning. Swinging the phone around the item can cancel it out.",
+    unit: " px",
+  },
+  {
+    key: "compensatedHorizontalPx",
+    label: "Sideways movement, rotation removed",
+    help: "Sideways shift left after subtracting the phone's turning. The app's progress ring and slide target follow this number.",
+    unit: " px",
+  },
+  {
+    key: "translationPx",
+    label: "Leftover movement after rotation removed",
+    help: "Typical size of the item's motion in the image after the phone's turning is subtracted. The low-movement and low-relief checks use it.",
+    unit: " px",
+  },
+  {
+    key: "gyroRotationDeg",
+    label: "Total phone rotation",
+    help: "How far the gyroscope says the phone turned during the sweep. Context for the numbers above, not a verdict on its own.",
+    unit: "°",
+  },
+] as const;
+
+function Fact({ label, help, children }: { label: string; help: string; children: React.ReactNode }) {
+  return (
+    <>
+      <dt>{label}<span className="help">{help}</span></dt>
+      <dd>{children}</dd>
+    </>
+  );
+}
+
 interface ClaimDetailProps {
   claim: Claim;
   tamperAvailable: boolean;
@@ -128,9 +165,12 @@ export function ClaimDetail({ claim, tamperAvailable, tamperError, tamperBusy, o
               </>
             )}
             {diagnostics.slideMs !== undefined && <><dt>Slide duration</dt><dd>{(diagnostics.slideMs / 1000).toFixed(1)} s</dd></>}
-            {diagnostics.observedHorizontalPx !== undefined && <><dt>Horizontal image movement</dt><dd>{diagnostics.observedHorizontalPx.toFixed(1)} px</dd></>}
-            {diagnostics.translationPx !== undefined && <><dt>Rotation-compensated movement</dt><dd>{diagnostics.translationPx.toFixed(1)} px</dd></>}
-            {diagnostics.gyroRotationDeg !== undefined && <><dt>Gyro rotation</dt><dd>{diagnostics.gyroRotationDeg.toFixed(1)}°</dd></>}
+            {MOVEMENT_FACTS.map(({ key, label, help, unit }) => {
+              const value = diagnostics[key];
+              return value === undefined ? null : (
+                <Fact key={key} label={label} help={help}>{value.toFixed(1)}{unit}</Fact>
+              );
+            })}
             {diagnostics.roiFitMethod && <><dt>Fit method</dt><dd>{diagnostics.roiFitMethod.replaceAll("_", " ")}</dd></>}
             {diagnostics.residualLimitPx !== undefined && <><dt>Residual limit</dt><dd>{diagnostics.residualLimitPx.toFixed(0)} px</dd></>}
             {diagnostics.roiInliers !== undefined && <><dt>ROI inliers</dt><dd>{diagnostics.roiInliers} / {signals.roiKeypoints ?? "—"}</dd></>}

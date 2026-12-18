@@ -61,6 +61,8 @@ export interface CaptureDiagnostics {
   decidingCheck?: { id: string; measured: string; required: string };
   slideMs?: number;
   observedHorizontalPx?: number;
+  /** Sideways movement after the gyro rotation is removed; absent on claims signed by older builds. */
+  compensatedHorizontalPx?: number;
   translationPx?: number;
   gyroRotationDeg?: number;
   roiFitMethod?: string;
@@ -169,6 +171,7 @@ function parseCaptureDiagnostics(signals: Raw): CaptureDiagnostics | undefined {
     assessmentReason: string("assessment_reason"),
     slideMs: number("slide_ms"),
     observedHorizontalPx: number("observed_horizontal_px"),
+    compensatedHorizontalPx: number("compensated_horizontal_px"),
     translationPx: number("translation_px"),
     gyroRotationDeg: number("gyro_rotation_deg"),
     roiFitMethod: string("roi_fit_method"),

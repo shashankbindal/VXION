@@ -64,6 +64,7 @@ h3 { font-size: 13px; font-weight: 600; margin-bottom: 0.75rem; }
 .gauge-scale { display: flex; justify-content: space-between; gap: 0.5rem; color: var(--muted); font-size: 11px; }
 .facts { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 1rem; margin: 0; }
 .facts dt { color: var(--muted); }
+.facts .help { display: block; color: var(--muted); font-size: 12px; max-width: 46ch; }
 .facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 
 .demo { border-top: 1px solid var(--line); padding-top: 1rem; display: grid; gap: 0.5rem; justify-items: start; }

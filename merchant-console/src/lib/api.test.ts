@@ -93,6 +93,15 @@ describe("parseClaim", () => {
     expect(claim.signals.captureDiagnostics?.gyroRotationDeg).toBeUndefined();
   });
 
+  it("reads the rotation-corrected sideways movement and ignores a malformed one", () => {
+    const withDiagnostics = (diagnostics: Record<string, unknown>) =>
+      parseClaim({ ...wire, signals: { ...wire.signals, capture_diagnostics: diagnostics } }).signals.captureDiagnostics;
+    expect(withDiagnostics({ compensated_horizontal_px: 61.2346 })?.compensatedHorizontalPx).toBe(61.2346);
+    expect(withDiagnostics({ observed_horizontal_px: 11 })?.compensatedHorizontalPx).toBeUndefined(); // claim from an older build
+    expect(withDiagnostics({ compensated_horizontal_px: "61" })?.compensatedHorizontalPx).toBeUndefined();
+    expect(withDiagnostics({ compensated_horizontal_px: null })?.compensatedHorizontalPx).toBeUndefined();
+  });
+
   it("rejects an unknown verdict", () => {
     expect(() => parseClaim({ ...wire, verdict: "AUTO_APPROVED" })).toThrow(ApiError);
   });
