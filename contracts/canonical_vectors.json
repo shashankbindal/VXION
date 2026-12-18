@@ -1,0 +1,155 @@
+{
+  "description": "Golden vectors: canonical JSON of each input as computed by backend-verifier/app/canonical.py (Python json.dumps sort_keys, compact, ensure_ascii=False, UTF-8). android-app CanonicalJsonTest and backend-verifier test_contracts both assert every vector.",
+  "vectors": [
+    {
+      "input": "{\"v\":5.0}",
+      "canonical_utf8_hex": "7b2276223a352e307d",
+      "sha256_hex": "ea5880e5e967ddf1dec0805ce1fe63fac7f927acbcbd2a906000b89d10867116",
+      "canonical_preview": "{\"v\":5.0}"
+    },
+    {
+      "input": "{\"v\":0.7400}",
+      "canonical_utf8_hex": "7b2276223a302e37347d",
+      "sha256_hex": "29568ab80e2cd2e3269ea1099499630ee547d0ab34a5df75aa95f2dd86bb6bb4",
+      "canonical_preview": "{\"v\":0.74}"
+    },
+    {
+      "input": "{\"v\":1.0E-4}",
+      "canonical_utf8_hex": "7b2276223a302e303030317d",
+      "sha256_hex": "27fe565604c6b0804e4e1797c3c3fc380bcdacfce1751f3a3ecd868723897983",
+      "canonical_preview": "{\"v\":0.0001}"
+    },
+    {
+      "input": "{\"v\":1.0E-5}",
+      "canonical_utf8_hex": "7b2276223a31652d30357d",
+      "sha256_hex": "20c9ecb845127016018197861d71e138deb967639c236c61fc1b244d7234b5f4",
+      "canonical_preview": "{\"v\":1e-05}"
+    },
+    {
+      "input": "{\"v\":-0.0}",
+      "canonical_utf8_hex": "7b2276223a2d302e307d",
+      "sha256_hex": "3804efdcecdab4b071c214185d5593cb6c3f0d386b6dd057bacd0e3740459dff",
+      "canonical_preview": "{\"v\":-0.0}"
+    },
+    {
+      "input": "{\"v\":0.0}",
+      "canonical_utf8_hex": "7b2276223a302e307d",
+      "sha256_hex": "00cf0771ebfa14f2e5e9387f1f2d1fdf8fbfcc042830ae95519088ef8c2a8946",
+      "canonical_preview": "{\"v\":0.0}"
+    },
+    {
+      "input": "{\"v\":1.0E7}",
+      "canonical_utf8_hex": "7b2276223a31303030303030302e307d",
+      "sha256_hex": "140425dced97f611327aa46a180d632b2837f41191a3a17a603ccf7c59ccf17b",
+      "canonical_preview": "{\"v\":10000000.0}"
+    },
+    {
+      "input": "{\"v\":1.0E15}",
+      "canonical_utf8_hex": "7b2276223a313030303030303030303030303030302e307d",
+      "sha256_hex": "9e088bc99ec63b32b86c12c45d08fa2176340863e2154e41a997eeb112ebca61",
+      "canonical_preview": "{\"v\":1000000000000000.0}"
+    },
+    {
+      "input": "{\"v\":1.0E16}",
+      "canonical_utf8_hex": "7b2276223a31652b31367d",
+      "sha256_hex": "4fd7b183880bc20e1c8f1f9cabf9241d75c2a161c1caaaab3701c9f899840941",
+      "canonical_preview": "{\"v\":1e+16}"
+    },
+    {
+      "input": "{\"v\":1.2345678901234567E16}",
+      "canonical_utf8_hex": "7b2276223a312e32333435363738393031323334353638652b31367d",
+      "sha256_hex": "02e227eba4805ea59593c573a09fa1b1e4b4405f57e67cc14a5f1b1c8b116170",
+      "canonical_preview": "{\"v\":1.2345678901234568e+16}"
+    },
+    {
+      "input": "{\"v\":-2.5E-7}",
+      "canonical_utf8_hex": "7b2276223a2d322e35652d30377d",
+      "sha256_hex": "22e2817c2ae2aebd85f877138467055f4944a158b18003569c54d1adec088c35",
+      "canonical_preview": "{\"v\":-2.5e-07}"
+    },
+    {
+      "input": "{\"v\":0.1}",
+      "canonical_utf8_hex": "7b2276223a302e317d",
+      "sha256_hex": "8ec9c466832e74cab1700269790aa649b06fb67989ecf3ac8e6e3c2e5cde2b3a",
+      "canonical_preview": "{\"v\":0.1}"
+    },
+    {
+      "input": "{\"v\":0.30000000000000004}",
+      "canonical_utf8_hex": "7b2276223a302e33303030303030303030303030303030347d",
+      "sha256_hex": "a02d5e22a1821d2ae6d9bfbd6f9f85a2622dd7f07dd0400b34204e8874ae2387",
+      "canonical_preview": "{\"v\":0.30000000000000004}"
+    },
+    {
+      "input": "{\"v\":123456.789}",
+      "canonical_utf8_hex": "7b2276223a3132333435362e3738397d",
+      "sha256_hex": "e1c86a6569ec9f9dc30d47815e90d4599cd006c448dba71a945a9689caedd7d3",
+      "canonical_preview": "{\"v\":123456.789}"
+    },
+    {
+      "input": "{\"v\":4.82}",
+      "canonical_utf8_hex": "7b2276223a342e38327d",
+      "sha256_hex": "b97da3ad8014f117baeb7e0934bb427515715459db28d397c0c49f5da6a8c2b0",
+      "canonical_preview": "{\"v\":4.82}"
+    },
+    {
+      "input": "{\"v\":-0.25}",
+      "canonical_utf8_hex": "7b2276223a2d302e32357d",
+      "sha256_hex": "72eae012fdc86453fa4b10f423ab08c11aaade239ac2c7bb09d11013082a8382",
+      "canonical_preview": "{\"v\":-0.25}"
+    },
+    {
+      "input": "{\"v\":1.7976931348623157E308}",
+      "canonical_utf8_hex": "7b2276223a312e37393736393331333438363233313537652b3330387d",
+      "sha256_hex": "f32207f77b481f587ac6ba1a5d229c7f99769a2fc0ca1ce8a636b6c6358dae4b",
+      "canonical_preview": "{\"v\":1.7976931348623157e+308}"
+    },
+    {
+      "input": "{\"v\":5.0E-324}",
+      "canonical_utf8_hex": "7b2276223a35652d3332347d",
+      "sha256_hex": "8a00b7e065be3a20529e22853424bb565596997d86ddd6c27f9aff1b5c2222f8",
+      "canonical_preview": "{\"v\":5e-324}"
+    },
+    {
+      "input": "{\"v\":620}",
+      "canonical_utf8_hex": "7b2276223a3632307d",
+      "sha256_hex": "f47f0a65a61416f32cff6ad0f6cf2d04327004627896edcd7089af39609138fe",
+      "canonical_preview": "{\"v\":620}"
+    },
+    {
+      "input": "{\"v\":-0}",
+      "canonical_utf8_hex": "7b2276223a307d",
+      "sha256_hex": "ec4f95abcb4e2e3dbe856c3eb2f81995eacb3823d40aa2e78ed4c5e1798f664d",
+      "canonical_preview": "{\"v\":0}"
+    },
+    {
+      "input": "{\"v\":12345678901234567890}",
+      "canonical_utf8_hex": "7b2276223a31323334353637383930313233343536373839307d",
+      "sha256_hex": "78569ac7ebb9235aea21a73232017e34f5cc581640cb9b7ee1cf3e2305875c3b",
+      "canonical_preview": "{\"v\":12345678901234567890}"
+    },
+    {
+      "input": "{\"b\":[3,{\"d\":true,\"c\":null}],\"a\":{\"y\":2,\"x\":1}}",
+      "canonical_utf8_hex": "7b2261223a7b2278223a312c2279223a327d2c2262223a5b332c7b2263223a6e756c6c2c2264223a747275657d5d7d",
+      "sha256_hex": "9ba021eb866884d0f99ddcb877139e9a91a139b8890a5323a529ee59e3d9985c",
+      "canonical_preview": "{\"a\":{\"x\":1,\"y\":2},\"b\":[3,{\"c\":null,\"d\":true}]}"
+    },
+    {
+      "input": "{\"k\":\"\\u00e9\\u0001\\n\\\"\\\\\\t\\b\\f\\r\\u007f\\u2028 \\ud83d\\ude00\"}",
+      "canonical_utf8_hex": "7b226b223a22c3a95c75303030315c6e5c225c5c5c745c625c665c727fe280a820f09f9880227d",
+      "sha256_hex": "c71f66945f5da60d90338ba87ed42140836223b6ec85a6f126a8a1c42a87c34b",
+      "canonical_preview": "{\"k\":\"é\\u0001\\n\\\"\\\\\\t\\b\\f\\r  😀\"}"
+    },
+    {
+      "input": "{\"\\ud83d\\ude00\":1,\"\\uffff\":2,\"a\":3,\"B\":4,\"\":5}",
+      "canonical_utf8_hex": "7b22223a352c2242223a342c2261223a332c22efbfbf223a322c22f09f9880223a317d",
+      "sha256_hex": "305197baf09b3eddd90dfd36486f4dcd887649ed111d7da6c97f1ba6e1683682",
+      "canonical_preview": "{\"\":5,\"B\":4,\"a\":3,\"￿\":2,\"😀\":1}"
+    },
+    {
+      "input": "{\"nested\":{\"z\":[[],{},[1.5,[2.0E-4]]],\"a\":\"Moto g86 Power \\u2014 5G\"}}",
+      "canonical_utf8_hex": "7b226e6573746564223a7b2261223a224d6f746f2067383620506f77657220e28094203547222c227a223a5b5b5d2c7b7d2c5b312e352c5b302e303030325d5d5d7d7d",
+      "sha256_hex": "3dba8d90f64845918c55d9164ccfea5496d995df081021186631ad1d40a0caa8",
+      "canonical_preview": "{\"nested\":{\"a\":\"Moto g86 Power — 5G\",\"z\":[[],{},[1.5,[0.0002]]]}}"
+    }
+  ]
+}
