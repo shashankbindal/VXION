@@ -3,7 +3,9 @@
   "status": "PRELIMINARY - 8 calibration clips, one replay screen, one phone, no sanity clips yet",
   "calibration_clip_count": 8,
   "test_clip_count": 8,
-  "screens": ["laptop_ips"],
+  "screens": [
+    "laptop_ips"
+  ],
   "phone": "moto_g86",
   "default_preset": "geometry_only",
   "presets": {
@@ -17,11 +19,15 @@
         "split": "held-out test, 4 real + 4 replay clips, thresholds tuned on the 8 calibration clips only",
         "far": "0/4",
         "legit_pass": "4/4",
-        "uncertain_rate": 0.0,
+        "uncertain_rate": 0.125,
         "latency_median_ms": 374,
         "latency_p95_ms": 499,
-        "latency_note": "laptop CPU, not the phone"
-      }
+        "latency_note": "laptop CPU, not the phone",
+        "replay_caught": "3/4",
+        "verdict_note": "Re-measured after adding the low-relief gate: replay_10 (25.9 px lateral translation, below the 40.3 px the gate requires) is INSUFFICIENT_EVIDENCE instead of RECAPTURE_SUSPECTED. With the gate off (min_relief_ratio 0) the held-out result is FAR 0/4, legit 4/4, uncertain 0%, replays caught 4/4."
+      },
+      "min_relief_ratio": 0.048117921749654284,
+      "min_relief_ratio_provenance": "min over the scored real calibration clips of r_H^ROI / lateral translation px (real_01: 3.081 px / 64.03 px). Requires lateral translation >= tau_low * r_sat / min_relief_ratio (40.3 px) before a low residual may raise RECAPTURE_SUSPECTED. Held-out real_09 (ratio 0.0435) is already below this calibration minimum, so the gate does not guarantee that every low-relief real item is spared."
     },
     "geometry_depth": {
       "w1": 0.8,
@@ -38,12 +44,31 @@
         "latency_p95_ms": 646,
         "latency_note": "laptop CPU, not the phone"
       }
+    },
+    "geometry_depth_veto": {
+      "w1": 0.0,
+      "r_sat": 4.0,
+      "tau_low": 0.48447666974732795,
+      "tau_high": 0.627387774158304,
+      "use_depth": true,
+      "min_relief_ratio": 0.048117921749654284,
+      "rho_veto": 0.24043360381939097,
+      "rho_veto_provenance": "lower third of the gap between the highest calibration replay rho (0.0430) and the lowest calibration real rho (0.6352). Depth can only downgrade a geometry pass to INSUFFICIENT_EVIDENCE; it never creates a pass, and a flat or undefined depth map never vetoes.",
+      "measured_test": {
+        "split": "held-out test, 4 real + 4 replay clips, thresholds tuned on the 8 calibration clips only",
+        "far": "0/4",
+        "legit_pass": "4/4",
+        "uncertain_rate": 0.125,
+        "veto_note": "The veto changed no held-out verdict: no replay passed geometry. All 4 held-out replays have rho below the veto (-0.19 to 0.07) and all 4 real clips above it (0.658 to 0.889), so depth would have caught them had geometry passed them. A live heavy-rotation replay with rho 0.674 (earlier build) would not have been vetoed.",
+        "latency_note": "the evaluator runs depth on every clip; the app runs it only after a geometry pass"
+      }
     }
   },
   "caveats": [
     "4+4 test clips: no confidence interval is meaningful",
     "the same laptop screen appears in both the calibration and test splits",
     "the background-leakage case is unexercised",
-    "no sanity (flat legitimate item) clips yet"
+    "no sanity (flat legitimate item) clips yet",
+    "the depth veto and the low-relief gate are calibrated on the same 8 clips and exercised by no replay that passes geometry"
   ]
 }
