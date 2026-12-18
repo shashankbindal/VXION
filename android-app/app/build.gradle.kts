@@ -24,11 +24,16 @@ android {
         debug {
             // Lets the debug build talk to a LAN / emulator backend over http.
             manifestPlaceholders["cleartextTraffic"] = "true"
+            // Developer LAN default, editable in the app at runtime. Override per network without editing files:
+            //   gradlew assembleDebug -PvixionVerifierUrl=http://<laptop-ip>:8011   (scripts/serve-lan.ps1 prints it)
+            val verifierUrl = providers.gradleProperty("vixionVerifierUrl").getOrElse("http://10.165.159.142:8011")
+            buildConfigField("String", "DEFAULT_BASE_URL", "\"$verifierUrl\"")
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             manifestPlaceholders["cleartextTraffic"] = "false"
+            buildConfigField("String", "DEFAULT_BASE_URL", "\"\"") // release has no built-in verifier: it must be configured
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

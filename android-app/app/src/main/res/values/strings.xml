@@ -40,6 +40,7 @@
     <string name="permission_needed">Camera access is needed to capture the item.</string>
     <string name="action_grant">Grant camera access</string>
 
+    <string name="model_off">Geometry-only checks (depth model off).</string>
     <string name="model_loading">Loading depth model…</string>
     <string name="model_ready">Depth model ready (%1$s)</string>
     <string name="model_missing">Depth model not found. Run \"gradlew downloadDepthModel\" and rebuild. Standard review still works.</string>
@@ -57,7 +58,7 @@
     <string name="failure_claim_id">Claim ID override "%1$s" is not valid: use 1-64 letters, digits, - or _ (or leave it blank).</string>
 
     <string name="verdict_passed">Capture checks passed</string>
-    <string name="verdict_passed_detail">The motion and depth signals met the capture thresholds. Continue with ordinary claim review.</string>
+    <string name="verdict_passed_detail">The measured parallax signals met the capture thresholds. Continue with ordinary claim review.</string>
     <string name="verdict_insufficient">Insufficient evidence</string>
     <string name="verdict_insufficient_detail">The assessment could not classify this capture. Retry the sweep or route the claim to human review.</string>
     <string name="verdict_recapture">Recapture suspected</string>
@@ -101,6 +102,14 @@
     <string name="signal_keypoints">ROI keypoints</string>
     <string name="signal_backend">Inference backend</string>
     <string name="signal_latency">Analysis latency (ms)</string>
+    <string name="score_title">Fused score vs. thresholds</string>
+    <string name="score_line">Score %1$.3f | suspect at or below %2$.3f | pass at or above %3$.3f | %4$s</string>
+    <string name="score_pos_high">in the pass range</string>
+    <string name="score_pos_low">in the suspect range</string>
+    <string name="score_pos_between">between the thresholds (insufficient evidence)</string>
+    <string name="score_not_scored">Not scored: the capture was stopped by an earlier check.</string>
+    <string name="score_mode_geometry">Geometry-only score (depth model not used). Thresholds are PRELIMINARY: 8 calibration clips, one replay screen, one phone.</string>
+    <string name="score_mode_depth">Geometry plus depth score. Thresholds are PRELIMINARY: 8 calibration clips, one replay screen, one phone.</string>
     <string name="not_computed">not computed</string>
 
     <string name="submit_in_flight">Contacting verifier…</string>

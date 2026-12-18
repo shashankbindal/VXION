@@ -20,12 +20,17 @@ import java.io.FileNotFoundException
 import java.nio.FloatBuffer
 
 sealed interface DepthStatus {
+    /** Geometry-only operating point (FusionConfig.useDepth = false): the model is neither loaded nor needed. */
+    data object Off : DepthStatus
     data object Loading : DepthStatus
     data class Ready(val backend: String) : DepthStatus
     /** The ~100 MB ONNX file is not bundled in git; see the `downloadDepthModel` Gradle task. */
     data object ModelMissing : DepthStatus
     data class Failed(val message: String) : DepthStatus
 }
+
+/** A sweep may start when the depth model is ready or deliberately off. */
+val DepthStatus.allowsSweep: Boolean get() = this is DepthStatus.Ready || this === DepthStatus.Off
 
 /**
  * Depth Anything V2 Small on ONNX Runtime. Create once, [warmUp] at app start, then [estimate] per capture.

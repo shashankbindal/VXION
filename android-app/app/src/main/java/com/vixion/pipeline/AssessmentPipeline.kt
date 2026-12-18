@@ -46,6 +46,9 @@ class DebugArtifacts(
     }
 }
 
+/** The thresholds a score is read against, as configured when it was computed. */
+data class ScoreBand(val tauLow: Double, val tauHigh: Double, val useDepth: Boolean)
+
 class AssessmentResult(
     val assessment: Assessment,
     val signals: Signals,
@@ -55,9 +58,11 @@ class AssessmentResult(
     val gates: List<GateCheck> = emptyList(),
     val timing: SweepTiming? = null,
     val measuredFps: Double? = null,
+    /** Null for the accessible fallback (nothing was scored). */
+    val band: ScoreBand? = null,
 )
 
-/** Turns a finished sweep into a verdict: quality gates, then depth model, then fusion. Runs off the main thread. */
+/** Turns a finished sweep into a verdict: quality gates, then (only if useDepth) depth model, then fusion. Runs off the main thread. */
 class AssessmentPipeline(private val depth: DepthEstimator, private val engine: FusionEngine) {
 
     /** [keepDebug] retains the keyframe and heatmap for the debug view; otherwise every bitmap is recycled here. */
@@ -69,14 +74,17 @@ class AssessmentPipeline(private val depth: DepthEstimator, private val engine: 
         var depthMap: DepthMap? = null
         var depthEvidence: DepthEvidence? = null
         val failure = engine.checkQuality(evidence)
-        val assessment = if (failure != null) {
-            engine.abstain(failure)
-        } else {
-            val map = depth.estimate(sweep.keyframe).also { depthMap = it }
-            val ai = DoubleArray(evidence.roiKeypoints) { i ->
-                map.sample(geometry.roiStart[2 * i], geometry.roiStart[2 * i + 1], sweep.keyframe.width, sweep.keyframe.height)
+        val assessment = when {
+            failure != null -> engine.abstain(failure)
+            // Default geometry-only operating point: no ONNX inference at sweep time (latency / thermal).
+            !engine.config.useDepth -> engine.decide(evidence, null)
+            else -> {
+                val map = depth.estimate(sweep.keyframe).also { depthMap = it }
+                val ai = DoubleArray(evidence.roiKeypoints) { i ->
+                    map.sample(geometry.roiStart[2 * i], geometry.roiStart[2 * i + 1], sweep.keyframe.width, sweep.keyframe.height)
+                }
+                DepthEvidence.of(ai, geometry.roiParallaxPx).also { depthEvidence = it }.let { engine.decide(evidence, it) }
             }
-            DepthEvidence.of(ai, geometry.roiParallaxPx).also { depthEvidence = it }.let { engine.decide(evidence, it) }
         }
 
         val jpeg = ByteArrayOutputStream().also { sweep.keyframe.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }.toByteArray()
@@ -88,7 +96,7 @@ class AssessmentPipeline(private val depth: DepthEstimator, private val engine: 
             roiHomographyResidual = Signals.round4(evidence.roiResidualPx),
             depthVariance = Signals.round4(depthEvidence?.depthVariance),
             roiKeypoints = evidence.roiKeypoints,
-            inferenceBackend = depthMap?.backend ?: BACKEND_NONE,
+            inferenceBackend = depthMap?.backend ?: BACKEND_NONE, // NONE = the depth model was not run (useDepth off or gate failed)
             latencyMs = latencyMs,
             captureDiagnostics = CaptureDiagnostics(
                 assessmentReason = assessment.insufficientReason?.name,
@@ -116,7 +124,10 @@ class AssessmentPipeline(private val depth: DepthEstimator, private val engine: 
                 signals.inferenceBackend, latencyMs, GateReport.toLog(gates),
             ),
         )
-        return AssessmentResult(assessment, signals, jpeg, debug, gates, sweep.timing, sweep.measuredFps)
+        return AssessmentResult(
+            assessment, signals, jpeg, debug, gates, sweep.timing, sweep.measuredFps,
+            ScoreBand(engine.config.tauLow, engine.config.tauHigh, engine.config.useDepth),
+        )
     }
 
     private fun stats(sweep: SweepOutcome.Completed, map: DepthMap?, latencyMs: Long): DebugStats {

@@ -159,7 +159,7 @@ class GeometryVectorsTest {
         assertEquals(num("rho", depth), Spearman.rho(evidence.aiDepth, evidence.physicalDepth)!!, 1e-9)
 
         val f = v.getValue("fusion").jsonObject
-        val engine = FusionEngine(FusionConfig(wDepth = num("w1", f), wGeometry = 1 - num("w1", f), residualSaturationPx = num("r_sat", f), tauHigh = num("tau_high", f), tauLow = num("tau_low", f)))
+        val engine = FusionEngine(FusionConfig(useDepth = true, wDepth = num("w1", f), wGeometry = 1 - num("w1", f), residualSaturationPx = num("r_sat", f), tauHigh = num("tau_high", f), tauLow = num("tau_low", f)))
         val geometry = GeometryEvidence(
             roiKeypoints = v.getValue("n_roi").jsonPrimitive.int,
             quadrantsCovered = 4,

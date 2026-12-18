@@ -73,6 +73,19 @@ object GateReport {
             "<= %.0f%%".f(config.maxGateViolationFraction * 100),
         )
 
+        if (!config.useDepth) {
+            // Geometry-only operating point: the depth model is never run, so its checks are not computed.
+            add(GateId.DEPTH_VARIANCE, null, "not computed (depth off)", "not used")
+            add(GateId.DEPTH_CORRELATION, null, "not computed (depth off)", "not used")
+            val score = assessment.score
+            add(
+                GateId.FUSED_SCORE,
+                score?.let { it >= config.tauHigh },
+                score?.let { "S %.3f = residual %.2f px / %.1f px, clipped".f(it, geometry.roiResidualPx ?: 0.0, config.residualSaturationPx) } ?: "not computed",
+                ">= %.3f pass, <= %.3f suspect".f(config.tauHigh, config.tauLow),
+            )
+            return checks
+        }
         if (depth == null) {
             // The depth model is only run once every geometry gate passed.
             add(GateId.DEPTH_VARIANCE, null, "not run", ">= %.3f".f(config.flatDepthVariance))

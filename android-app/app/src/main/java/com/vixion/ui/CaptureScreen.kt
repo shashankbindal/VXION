@@ -54,6 +54,7 @@ import com.vixion.capture.Coaching
 import com.vixion.capture.SweepStage
 import com.vixion.capture.SweepStatus
 import com.vixion.depth.DepthStatus
+import com.vixion.depth.allowsSweep
 import com.vixion.pipeline.CaptureLabel
 
 @Composable
@@ -99,7 +100,7 @@ fun CaptureScreen(viewModel: VixionViewModel) {
                 Text(stringResource(R.string.action_finish_sweep))
             }
         } else {
-            Button(onClick = viewModel::startSweep, enabled = !busy && depthStatus is DepthStatus.Ready, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = viewModel::startSweep, enabled = !busy && depthStatus.allowsSweep, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(if (busy) R.string.action_analyzing else R.string.action_start_sweep))
             }
         }
@@ -222,6 +223,7 @@ private fun SweepProgress(sweep: SweepStatus) {
 @Composable
 private fun DepthStatusLine(status: DepthStatus) {
     val (text, isError) = when (status) {
+        DepthStatus.Off -> stringResource(R.string.model_off) to false
         DepthStatus.Loading -> stringResource(R.string.model_loading) to false
         is DepthStatus.Ready -> stringResource(R.string.model_ready, status.backend) to false
         DepthStatus.ModelMissing -> stringResource(R.string.model_missing) to true

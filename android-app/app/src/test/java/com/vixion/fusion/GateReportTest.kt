@@ -7,7 +7,7 @@ import org.junit.Test
 
 /** The gate report must name exactly the gate the engine abstained on, never a different one. */
 class GateReportTest {
-    private val config = FusionConfig()
+    private val config = FusionConfig(useDepth = true, wDepth = 0.5, wGeometry = 0.5, residualSaturationPx = 6.0, tauHigh = 0.6, tauLow = 0.3)
     private val engine = FusionEngine(config)
 
     private fun geometry(

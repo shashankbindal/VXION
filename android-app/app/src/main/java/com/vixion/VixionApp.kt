@@ -26,6 +26,7 @@ class VixionApp : Application() {
     override fun onCreate() {
         super.onCreate()
         openCvReady = OpenCVLoader.initLocal()
-        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { depthEstimator.warmUp() }
+        // Geometry-only default: the ~100 MB model is not loaded unless the depth path is enabled.
+        if (fusionConfig.useDepth) CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { depthEstimator.warmUp() }
     }
 }

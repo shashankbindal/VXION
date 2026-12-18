@@ -6,7 +6,9 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class FusionEngineTest {
-    private val config = FusionConfig()
+    // Depth-path tests use explicit round-number constants so their expected values stay readable; the calibrated
+    // defaults are covered by FusionCalibrationTest.
+    private val config = FusionConfig(useDepth = true, wDepth = 0.5, wGeometry = 0.5, residualSaturationPx = 6.0, tauHigh = 0.6, tauLow = 0.3)
     private val engine = FusionEngine(config)
 
     private fun geometry(
@@ -45,7 +47,7 @@ class FusionEngineTest {
     }
 
     @Test fun middleScoreIsInsufficient() {
-        val tuned = FusionEngine(FusionConfig(tauLow = 0.2, tauHigh = 0.9))
+        val tuned = FusionEngine(config.copy(tauLow = 0.2, tauHigh = 0.9))
         val result = tuned.decide(geometry(roiResidual = 3.0), depth(agreeing))
         assertEquals(Verdict.INSUFFICIENT_EVIDENCE, result.verdict)
         assertEquals(InsufficientReason.SCORE_IN_UNCERTAIN_BAND, result.insufficientReason)

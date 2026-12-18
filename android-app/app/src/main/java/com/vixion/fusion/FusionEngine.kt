@@ -43,9 +43,15 @@ class FusionEngine(val config: FusionConfig) {
 
     fun abstain(reason: InsufficientReason) = Assessment(Verdict.INSUFFICIENT_EVIDENCE, reason, null, null)
 
-    fun decide(geometry: GeometryEvidence, depth: DepthEvidence): Assessment {
+    /**
+     * [depth] is required only when [FusionConfig.useDepth]; in the default geometry-only configuration it is ignored:
+     * no flat-scene abstention, no leakage shortcut, no rho, and the score is the normalised ROI residual alone.
+     */
+    fun decide(geometry: GeometryEvidence, depth: DepthEvidence?): Assessment {
         checkQuality(geometry)?.let { return abstain(it) }
         val roiResidual = requireNotNull(geometry.roiResidualPx) // guaranteed non-null by checkQuality
+        if (!config.useDepth) return verdictFor(score(roiResidual, null), null)
+        requireNotNull(depth) { "useDepth is on: depth evidence is required" }
         if (depth.depthVariance < config.flatDepthVariance) return abstain(InsufficientReason.FLAT_SCENE)
 
         // A diverged border fit is no evidence of a 3-D background either: it must not trigger the leakage rule.
@@ -59,10 +65,16 @@ class FusionEngine(val config: FusionConfig) {
 
         val rho = Spearman.rho(depth.aiDepth, depth.physicalDepth)
             ?: return abstain(InsufficientReason.DEGENERATE_CORRELATION)
-        val normalisedResidual = (roiResidual / config.residualSaturationPx).coerceIn(0.0, 1.0)
-        // A negative rank correlation is no more evidence of a real scene than none at all.
-        val score = config.wDepth * rho.coerceIn(0.0, 1.0) + config.wGeometry * normalisedResidual
+        return verdictFor(score(roiResidual, rho), rho)
+    }
 
+    /** Fused score; [rho] is null in the geometry-only configuration. A negative rank correlation adds nothing. */
+    fun score(roiResidualPx: Double, rho: Double?): Double {
+        val normalisedResidual = (roiResidualPx / config.residualSaturationPx).coerceIn(0.0, 1.0)
+        return config.wDepth * (rho ?: 0.0).coerceIn(0.0, 1.0) + config.wGeometry * normalisedResidual
+    }
+
+    private fun verdictFor(score: Double, rho: Double?): Assessment {
         val verdict = when {
             score >= config.tauHigh -> Verdict.CAPTURE_CHECKS_PASSED
             score <= config.tauLow -> Verdict.RECAPTURE_SUSPECTED

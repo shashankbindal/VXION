@@ -24,7 +24,7 @@ Compose, lifecycle and core-ktx are pinned to the newest releases that compile a
 | `capture` | CameraX 60 fps analysis, gyro stream, live gates (tilt, too fast, blur) |
 | `geometry` | LK flow in the centre ROI, gyro rotation cancellation, RANSAC homography residual |
 | `depth` | ONNX session pre-warmed at app start, preprocessing, backend reporting |
-| `fusion` | Pure Kotlin: Spearman, quality and flat-scene gates, 3-state verdict. All constants live in `FusionConfig` and are UNCALIBRATED until feasibility-spike results |
+| `fusion` | Pure Kotlin: Spearman, quality and flat-scene gates, 3-state verdict. All constants live in `FusionConfig`; the fusion constants are PRELIMINARY calibration v1 (contracts/calibration_v1.json), geometry-only by default (`useDepth` false), all other gates are retained and uncalibrated |
 | `crypto` | Canonical JSON, payload hash, Keystore EC P-256 signing with attestation challenge = nonce |
 | `net` | `POST /api/v1/challenge`, `POST /api/v1/verify` over `HttpURLConnection` |
 | `recorder` | Developer-only calibration clip recorder (below) |

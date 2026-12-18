@@ -19,6 +19,7 @@ import com.vixion.capture.SweepStatus
 import com.vixion.crypto.AttestedSigner
 import com.vixion.crypto.Signals
 import com.vixion.depth.DepthStatus
+import com.vixion.depth.allowsSweep
 import com.vixion.fusion.Assessment
 import com.vixion.fusion.FusionEngine
 import com.vixion.fusion.Verdict
@@ -57,7 +58,7 @@ class VixionViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _state = MutableStateFlow(
         UiState(
-            baseUrl = prefs.getString(KEY_BASE_URL, DEFAULT_BASE_URL) ?: DEFAULT_BASE_URL,
+            baseUrl = prefs.getString(KEY_BASE_URL, null) ?: BuildConfig.DEFAULT_BASE_URL,
             developerMode = prefs.getBoolean(KEY_DEVELOPER, false),
         ),
     )
@@ -66,7 +67,8 @@ class VixionViewModel(application: Application) : AndroidViewModel(application) 
     val coaching: StateFlow<Coaching> = recorder.coaching
     val sweepStatus: StateFlow<SweepStatus> = recorder.status
     val maxSweepDurationMs: Long = app.captureConfig.maxSweepDurationMs
-    val depthStatus: StateFlow<DepthStatus> = app.depthEstimator.status
+    val depthStatus: StateFlow<DepthStatus> =
+        if (app.fusionConfig.useDepth) app.depthEstimator.status else MutableStateFlow(DepthStatus.Off)
     val roiFraction: Double = app.geometryConfig.roiFraction
 
     private var job: Job? = null
@@ -95,7 +97,7 @@ class VixionViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun startSweep() {
-        if (_state.value.phase != Phase.IDLE || depthStatus.value !is DepthStatus.Ready) return
+        if (_state.value.phase != Phase.IDLE || !depthStatus.value.allowsSweep) return
         if (!app.openCvReady) return notify(Notice(R.string.failure_generic, "OpenCV native library failed to load"))
         val attempt = newAttempt() ?: return
         Log.d(TAG, "sweep attempt: claim ${attempt.claimId} label ${attempt.captureLabel?.wireName ?: "none"}")
@@ -230,9 +232,9 @@ class VixionViewModel(application: Application) : AndroidViewModel(application) 
 
     private companion object {
         const val PREFS = "vixion"
-        const val KEY_BASE_URL = "base_url"
+        // A new key: the old "base_url" held a stale LAN address from earlier builds. A value typed in the app persists here.
+        const val KEY_BASE_URL = "verifier_base_url"
         const val KEY_DEVELOPER = "developer_mode"
-        const val DEFAULT_BASE_URL = "http://10.0.2.2:8000" // emulator -> host loopback
         const val BODY_PREVIEW_LIMIT = 300
         const val TAG = "VIXION"
     }

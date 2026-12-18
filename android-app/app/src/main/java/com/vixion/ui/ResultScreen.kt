@@ -1,10 +1,12 @@
 package com.vixion.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
@@ -18,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,13 +40,15 @@ fun ResultScreen(viewModel: VixionViewModel) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         state.attempt?.let { attempt ->
             Text(stringResource(R.string.result_claim_id, attempt.claimId), style = MaterialTheme.typography.titleMedium)
-            attempt.captureLabel?.let { Text(stringResource(R.string.result_claim_label, it.wireName), style = MaterialTheme.typography.labelMedium) }
+            // The developer ground-truth label is shown only in developer mode.
+            attempt.captureLabel?.takeIf { state.developerMode }?.let { Text(stringResource(R.string.result_claim_label, it.wireName), style = MaterialTheme.typography.labelMedium) }
         }
         Text(stringResource(text.title), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
         Text(stringResource(text.detail), style = MaterialTheme.typography.bodyLarge)
         Text(stringResource(R.string.result_on_device), style = MaterialTheme.typography.bodySmall)
         result.assessment.insufficientReason?.let { Text(stringResource(it.textRes()), style = MaterialTheme.typography.bodyMedium) }
         GateFailure(result)
+        ScoreBandView(result, state.developerMode)
 
         HorizontalDivider()
         GateTable(result)
@@ -82,6 +87,49 @@ fun ResultScreen(viewModel: VixionViewModel) {
         }
         OutlinedButton(onClick = viewModel::newCapture, enabled = state.submit != SubmitState.InFlight, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_new_capture)) }
         TextButton(onClick = viewModel::openCredits) { Text(stringResource(R.string.action_credits)) }
+    }
+}
+
+/**
+ * The fused score against the configured suspect / pass thresholds. Describes only where the measurement falls; it is
+ * not an approval or a fraud finding. The bar is the 0..1 score range with the two thresholds marked.
+ */
+@Composable
+private fun ScoreBandView(result: AssessmentResult, developerMode: Boolean) {
+    val score = result.assessment.score
+    val band = result.band
+    if (band == null || (score == null && !developerMode)) return
+    val primary = MaterialTheme.colorScheme.primary
+    val outline = MaterialTheme.colorScheme.outline
+    val marker = MaterialTheme.colorScheme.error
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.score_title), style = MaterialTheme.typography.titleMedium)
+        if (score == null) {
+            Text(stringResource(R.string.score_not_scored), style = MaterialTheme.typography.bodyMedium)
+        } else {
+            val position = when {
+                score >= band.tauHigh -> R.string.score_pos_high
+                score <= band.tauLow -> R.string.score_pos_low
+                else -> R.string.score_pos_between
+            }
+            Text(
+                stringResource(R.string.score_line, score, band.tauLow, band.tauHigh, stringResource(position)),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Canvas(Modifier.fillMaxWidth().height(14.dp)) {
+                val y = size.height / 2
+                drawLine(outline, Offset(0f, y), Offset(size.width, y), strokeWidth = 4.dp.toPx())
+                for (tau in listOf(band.tauLow, band.tauHigh)) {
+                    val x = (tau.coerceIn(0.0, 1.0) * size.width).toFloat()
+                    drawLine(primary, Offset(x, 0f), Offset(x, size.height), strokeWidth = 2.dp.toPx())
+                }
+                drawCircle(marker, 6.dp.toPx(), Offset((score.coerceIn(0.0, 1.0) * size.width).toFloat(), y))
+            }
+        }
+        Text(
+            stringResource(if (band.useDepth) R.string.score_mode_depth else R.string.score_mode_geometry),
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 
