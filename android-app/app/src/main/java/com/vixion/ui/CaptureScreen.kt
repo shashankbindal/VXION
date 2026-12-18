@@ -260,6 +260,7 @@ private fun Coaching.messageRes() = when (this) {
     Coaching.TOO_DARK -> R.string.coaching_too_dark
     Coaching.TOO_BLURRY -> R.string.coaching_blurry
     Coaching.KEEP_ITEM_IN_BOX -> R.string.coaching_keep_in_box
+    Coaching.DONT_SWING_AROUND -> R.string.coaching_dont_swing
     Coaching.START_SLIDING -> R.string.coaching_start_sliding
     Coaching.SLIDE_FURTHER -> R.string.coaching_slide_further
 }

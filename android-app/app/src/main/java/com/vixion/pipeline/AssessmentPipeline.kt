@@ -115,6 +115,7 @@ class AssessmentPipeline(private val depth: DepthEstimator, private val engine: 
                 roiFitMethod = geometry.roiFitMethod,
                 roiInliers = evidence.roiHomography?.inliers,
                 residualLimitPx = engine.maxResidualPx(evidence.frameWidthPx, evidence.frameHeightPx),
+                compensatedHorizontalPx = Signals.round4(geometry.compensatedHorizontalPx),
             ),
         )
 

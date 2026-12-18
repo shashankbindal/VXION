@@ -9,7 +9,8 @@ class CoachingGateTest {
     private val config = CaptureConfig()
     private fun eval(
         angular: Double = 0.0, flow: Double? = 0.5, blur: Double = 500.0, luma: Double = 120.0, margin: Double? = null, pace: SlidePace? = null,
-    ) = CoachingGate.evaluate(GateInput(angular, flow, blur, luma, margin, pace), config)
+        rotation: Double? = null,
+    ) = CoachingGate.evaluate(GateInput(angular, flow, blur, luma, margin, rotation, pace), config)
 
     @Test fun steadySharpSlideIsGood() = assertEquals(Coaching.GOOD, eval())
     @Test fun tiltingTriggersDontTilt() = assertEquals(Coaching.DONT_TILT, eval(angular = config.maxAngularSpeedRadPerS + 0.1))
@@ -32,6 +33,18 @@ class CoachingGateTest {
         assertEquals(Coaching.KEEP_ITEM_IN_BOX, eval(margin = config.warnTrackMargin - 0.01))
         assertEquals(Coaching.GOOD, eval(margin = config.warnTrackMargin))
         assertEquals(Coaching.TOO_BLURRY, eval(blur = 1.0, margin = 1.0)) // a sharper cause is named first
+    }
+
+    @Test fun swingingTheCumulativeRotationPastTheLimitIsToldToSlideInstead() {
+        assertEquals(Coaching.GOOD, eval(rotation = config.swingHintDeg))
+        assertEquals(Coaching.DONT_SWING_AROUND, eval(rotation = config.swingHintDeg + 0.1))
+        assertEquals(Coaching.GOOD, eval(rotation = null)) // before tracking starts there is no rotation to judge
+        // Slow cumulative swing (e.g. 22 deg over 3 s = 0.13 rad/s) never trips the speed-based tilt hint.
+        assertEquals(Coaching.GOOD, eval(angular = 0.13, rotation = 22.0))
+        // Sharper causes and the track warning outrank it; it outranks the pace hints.
+        assertEquals(Coaching.DONT_TILT, eval(angular = 5.0, rotation = 90.0))
+        assertEquals(Coaching.KEEP_ITEM_IN_BOX, eval(margin = 1.0, rotation = 90.0))
+        assertEquals(Coaching.DONT_SWING_AROUND, eval(rotation = 90.0, pace = SlidePace(SweepStage.SWEEPING, 2_000, 0.0)))
     }
 
     @Test fun idleHoldIsToldToStartSliding() {

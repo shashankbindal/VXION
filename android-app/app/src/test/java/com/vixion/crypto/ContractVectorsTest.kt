@@ -54,12 +54,19 @@ class ContractVectorsTest {
                     CaptureDiagnostics(
                         "DEGENERATE_HOMOGRAPHY",
                         CaptureCheck("HOMOGRAPHY_SANITY", "residual 160.0 px", "residual <= 100.0 px"),
-                        3200, 54.0, 130.0, 4.0, "derotated_forward", 12, 100.0,
+                        3200, 54.0, 130.0, 4.0, "derotated_forward", 12, 100.0, Signals.round4(57.23456),
                     ),
                 ),
                 captureLabel = "screen_replay",
             ),
         )
+
+    /** Claims signed before the compensated-movement field existed must keep their exact JSON: the key is absent, not null. */
+    @Test fun compensatedHorizontalMovementIsOmittedWhenNotComputed() {
+        val diagnostics = CaptureDiagnostics("OK", null, 3200, 54.0, 130.0, 4.0, "derotated_forward", 12, 100.0)
+        val json = payloadJson.encodeToJsonElement(CaptureDiagnostics.serializer(), diagnostics).jsonObject
+        assertTrue("observed_horizontal_px" in json && "compensated_horizontal_px" !in json)
+    }
 
     private fun checkClaimVector(file: String, telemetry: Telemetry) {
         val (publicKeyB64, signatureB64) = if (Contracts.regenerate) freshSignature(telemetry) else storedSignature(file)

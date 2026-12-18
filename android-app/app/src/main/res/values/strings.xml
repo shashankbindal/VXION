@@ -8,6 +8,7 @@
     <string name="coaching_too_dark">Too dark. Move to a brighter spot or turn on a light.</string>
     <string name="coaching_blurry">Image is blurry. Hold steady and add light.</string>
     <string name="coaching_keep_in_box">Keep the item inside the box. Its details are dropping out of view.</string>
+    <string name="coaching_dont_swing">Slide the phone sideways. Don\'t swing it around the item.</string>
     <string name="coaching_start_sliding">Start sliding the whole phone sideways now.</string>
     <string name="coaching_slide_further">Keep sliding a little farther to the side at a steady pace.</string>
 

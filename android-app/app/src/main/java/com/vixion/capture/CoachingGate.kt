@@ -4,7 +4,7 @@ package com.vixion.capture
  * What the user should be told right now. Ordered by priority: the first applicable hint wins. The last two describe
  * the pace of the slide itself and are only given once the sweep is waiting for, or already in, the sideways movement.
  */
-enum class Coaching { GOOD, DONT_TILT, MOVE_SLOWER, TOO_DARK, TOO_BLURRY, KEEP_ITEM_IN_BOX, START_SLIDING, SLIDE_FURTHER }
+enum class Coaching { GOOD, DONT_TILT, MOVE_SLOWER, TOO_DARK, TOO_BLURRY, KEEP_ITEM_IN_BOX, DONT_SWING_AROUND, START_SLIDING, SLIDE_FURTHER }
 
 /** Where the slide is, for pace hints. [progress] is the covered share of the slide target (0..1). */
 data class SlidePace(val stage: SweepStage, val elapsedMs: Long, val progress: Double)
@@ -17,6 +17,8 @@ data class GateInput(
     val meanLuma: Double,
     /** Surviving ROI tracks divided by the tracker's minimum; below 1 the sweep can no longer be assessed. */
     val trackMargin: Double? = null,
+    /** Gyro rotation accumulated since the keyframe, in degrees; null until tracking has started. */
+    val rotationDeg: Double? = null,
     val pace: SlidePace? = null,
 )
 
@@ -32,6 +34,7 @@ object CoachingGate {
         input.meanLuma < config.minMeanLuma -> Coaching.TOO_DARK
         input.laplacianVariance < config.minLaplacianVariance -> Coaching.TOO_BLURRY
         (input.trackMargin ?: Double.MAX_VALUE) < config.warnTrackMargin -> Coaching.KEEP_ITEM_IN_BOX
+        (input.rotationDeg ?: 0.0) > config.swingHintDeg -> Coaching.DONT_SWING_AROUND
         else -> paceHint(input.pace, config) ?: Coaching.GOOD
     }
 

@@ -46,6 +46,14 @@ data class CaptureDiagnostics(
     @SerialName("roi_fit_method") val roiFitMethod: String?,
     @SerialName("roi_inliers") val roiInliers: Int?,
     @SerialName("residual_limit_px") val residualLimitPx: Double,
+    /**
+     * Sideways movement of the item after the gyro rotation is removed (the number behind the on-screen progress and the
+     * 60 px target). Unlike [observedHorizontalPx] it is not cancelled by swinging the phone around the item. Omitted
+     * when not computed, so claims signed before this field existed keep their exact bytes.
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName("compensated_horizontal_px") val compensatedHorizontalPx: Double? = null,
 )
 
 @Serializable

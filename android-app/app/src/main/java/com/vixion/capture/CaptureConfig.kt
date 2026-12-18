@@ -25,6 +25,13 @@ data class CaptureConfig(
     val motionStartTimeoutMs: Long = 5_000,
     /** Angular speed above which the user is tilting instead of sliding sideways (rad/s). */
     val maxAngularSpeedRadPerS: Double = 0.35,
+    /**
+     * Advisory only: cumulative gyro rotation since the keyframe above which the user is asked to slide instead of
+     * swinging the phone around the item. It never blocks or fails a capture. 40 deg sits above every replay clip
+     * (4-12 deg) and above all but one real clip (23-35 deg, one at 48 deg), so it fires rarely; it is not a fraud
+     * threshold, because real hand-held slides rotate as much as replays do.
+     */
+    val swingHintDeg: Double = 40.0,
     /** ROI flow speed, as ROI widths per second, above which the sweep is too fast. */
     val maxFlowRoiWidthsPerS: Double = 1.5,
     /** Variance of the Laplacian over the ROI below which the frame is considered blurry. */

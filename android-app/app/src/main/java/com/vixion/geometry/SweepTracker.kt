@@ -37,6 +37,8 @@ class SweepGeometry(
     val roiFitMethod: String?,
     val rotationDeg: Double,
     val observedHorizontalPx: Double,
+    /** Median sideways shift with the gyro rotation removed ([horizontalRoiDisplacementPx] with compensation); NaN if undefined. */
+    val compensatedHorizontalPx: Double,
 )
 
 /**
@@ -239,7 +241,7 @@ class SweepTracker(
         )
         return SweepGeometry(
             evidence, roiStart, parallax, vectors, roiFit?.method,
-            Math.toDegrees(GyroMath.angle(bodyRotation)), horizontalRoiDisplacementPx(),
+            Math.toDegrees(GyroMath.angle(bodyRotation)), horizontalRoiDisplacementPx(), horizontalRoiDisplacementPx(compensateRotation = true),
         )
     }
 

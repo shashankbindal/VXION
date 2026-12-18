@@ -220,7 +220,10 @@ class SweepRecorder(
                         progress,
                     )
                     val trackMargin = counts.sum().toDouble() / fusionConfig.minRoiKeypoints
-                    val coaching = CoachingGate.evaluate(GateInput(angularSpeed, flow?.div(activeRoi.width), blur, luma, trackMargin, pace), config)
+                    val coaching = CoachingGate.evaluate(GateInput(
+                        angularSpeed, flow?.div(activeRoi.width), blur, luma, trackMargin,
+                        Math.toDegrees(activeTracker.accumulatedRotationRad()), pace,
+                    ), config)
                     _coaching.value = coaching
                     frames++
                     if (motionStartNs == 0L) {
