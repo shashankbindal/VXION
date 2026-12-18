@@ -58,10 +58,11 @@ Constants and provenance live in [contracts/calibration_v1.json](contracts/calib
 
 | Preset | w1 | r_sat | tau_low | tau_high | Test FAR | Legit pass | Uncertain | Latency median / p95 (laptop CPU) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Geometry-only (Android default) | 0.0 | 4.0 | 0.4845 | 0.6274 | 0/4 | 4/4 | 0% | 374 / 499 ms |
+| Geometry-only (Android default) | 0.0 | 4.0 | 0.4845 | 0.6274 | 0/4 | 4/4 | 12.5% | 374 / 499 ms |
+| Geometry + depth veto (`FusionConfig.WITH_DEPTH_VETO`, debug build with `-PvixionDepthVeto=true`) | 0.0 | 4.0 | 0.4845 | 0.6274 | 0/4 | 4/4 | 12.5% | 531 / 766 ms (laptop CPU, depth run on every clip) |
 | Geometry + depth (`FusionConfig.WITH_DEPTH`) | 0.8 | 8.0 | 0.2811 | 0.4936 | 0/4 | 3/4 | 12.5% | 518 / 646 ms |
 
-The app now scores geometry only: `useDepth` is false, so no ONNX inference runs at sweep time and `spearman_rho` / `depth_variance` are reported as null with `inference_backend` `NONE`. The flat-scene abstention and the leakage shortcut belong to the depth path and do not run. The result screen shows the fused score against `tau_low` / `tau_high`, and the developer label in developer mode. All other gates stay retained and uncalibrated.
+The geometry-only default now also carries the low-relief gate (a suspicion needs at least 40.3 px of lateral translation): it turned one held-out replay (25.9 px) from a flag into an abstention, which is where the 12.5% comes from; with the gate off the figures are 0/4, 4/4, 0%. The depth veto only downgrades a geometry pass and changed no held-out verdict. The background-leakage gate now runs in every configuration. The app now scores geometry only: `useDepth` is false, so no ONNX inference runs at sweep time and `spearman_rho` / `depth_variance` are reported as null with `inference_backend` `NONE`. The flat-scene abstention and the leakage shortcut belong to the depth path and do not run. The result screen shows the fused score against `tau_low` / `tau_high`, and the developer label in developer mode. All other gates stay retained and uncalibrated.
 
 Caveats: 4 + 4 test clips are too few for any rate with a confidence interval. The same laptop screen is in both splits. The background-leakage case is unexercised. There are no sanity (flat legitimate item) clips, so legitimate flat items may be misread. Phone latency has not been measured. No live sweep has been run with this build yet.
 
