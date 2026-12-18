@@ -36,8 +36,8 @@ The capture verdict describes the evidence for review. The merchant remains resp
 
 ## Verification
 
-- Android `testDebugUnitTest` and `assembleDebug` passed. 133 JUnit tests passed. The debug APK was installed with `adb install -r` on the Moto G86, and the app launched.
-- Feasibility spike `pytest` passed with 71 tests. The tests include guarded recovery, rotation cancellation, live motion, and background leakage. The test suite’s scenes are synthetic.
+- Android `testDebugUnitTest` and `assembleDebug` passed. 140 JUnit tests passed. The debug APK was installed with `adb install -r` on the Moto G86, and the app launched.
+- Feasibility spike `pytest` passed with 75 tests. The tests include guarded recovery, rotation cancellation, live motion, and background leakage. The test suite’s scenes are synthetic.
 - Backend verifier `pytest` passed with 56 tests. The Kotlin-generated diagnostics payload verified end to end in the test suite. The running backend kept its existing database and configuration.
 - Merchant console `npm test` passed with 27 tests, and `npm run build` passed. The restarted console and verifier both returned HTTP 200 from the LAN address. The served console bundle contains the diagnostics panel.
 
@@ -51,6 +51,21 @@ Both new uploads verified, carried the signed diagnostics, and completed ONNX CP
 | `screen_replay` | `CLM-20261218-124437-07c39ad0c2b742a5a3bf7256bf48a918` | Capture checks passed | 3.4686 px | 0.6736 | 42.4665° |
 
 The replay-labeled capture is one observed false accept. Its score was about 0.626 against the 0.60 pass threshold. Its ROI residual was above the 1.0 px ceiling for the planar-region background shortcut. The live uploads demonstrate the signed pipeline and successful scoring. Reliable replay separation remains open. The gyro measured substantial rotation in both sweeps. These two captures do not establish how much rotation contributed to the false accept.
+
+## Calibration v1 (PRELIMINARY)
+
+Constants and provenance live in [contracts/calibration_v1.json](contracts/calibration_v1.json). Android `FusionConfig` defaults and Python `vixion_spike.scoring` defaults are both asserted against it. Tuned on 8 calibration clips only, then evaluated once on 8 held-out test clips (4 real, 4 replay), recorded on one Moto G86 against one laptop IPS screen.
+
+| Preset | w1 | r_sat | tau_low | tau_high | Test FAR | Legit pass | Uncertain | Latency median / p95 (laptop CPU) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Geometry-only (Android default) | 0.0 | 4.0 | 0.4845 | 0.6274 | 0/4 | 4/4 | 0% | 374 / 499 ms |
+| Geometry + depth (`FusionConfig.WITH_DEPTH`) | 0.8 | 8.0 | 0.2811 | 0.4936 | 0/4 | 3/4 | 12.5% | 518 / 646 ms |
+
+The app now scores geometry only: `useDepth` is false, so no ONNX inference runs at sweep time and `spearman_rho` / `depth_variance` are reported as null with `inference_backend` `NONE`. The flat-scene abstention and the leakage shortcut belong to the depth path and do not run. The result screen shows the fused score against `tau_low` / `tau_high`, and the developer label in developer mode. All other gates stay retained and uncalibrated.
+
+Caveats: 4 + 4 test clips are too few for any rate with a confidence interval. The same laptop screen is in both splits. The background-leakage case is unexercised. There are no sanity (flat legitimate item) clips, so legitimate flat items may be misread. Phone latency has not been measured. No live sweep has been run with this build yet.
+
+`scripts/serve-lan.ps1` detects the Wi-Fi IPv4, rebuilds the console with it and restarts the backend and console. Build the phone default with `gradlew assembleDebug -PvixionVerifierUrl=http://<ip>:8011`, or edit **Verifier base URL** in the app (it persists).
 
 ## Remaining validation
 
