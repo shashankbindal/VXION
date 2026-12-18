@@ -39,6 +39,38 @@ class Reason(StrEnum):
     TELEMETRY_MISMATCH = "TELEMETRY_MISMATCH"
 
 
+class StepId(StrEnum):
+    """Verification steps in the order they are evaluated; the first failed step decides `reason`."""
+
+    NONCE_ISSUED = "NONCE_ISSUED"
+    NONCE_CLAIM_BOUND = "NONCE_CLAIM_BOUND"
+    NONCE_UNUSED = "NONCE_UNUSED"
+    NONCE_FRESH = "NONCE_FRESH"
+    CERT_CHAIN = "CERT_CHAIN"
+    ATTESTATION_ANCHOR = "ATTESTATION_ANCHOR"
+    ATTESTATION_CHALLENGE = "ATTESTATION_CHALLENGE"
+    ATTESTATION_SECURITY_LEVEL = "ATTESTATION_SECURITY_LEVEL"
+    SIGNATURE = "SIGNATURE"
+    TELEMETRY_BINDING = "TELEMETRY_BINDING"
+
+
+class StepStatus(StrEnum):
+    PASSED = "PASSED"
+    FAILED = "FAILED"
+    WARNING = "WARNING"  # informational; does not change `reason` or `verified`
+    SKIPPED = "SKIPPED"  # not applicable, or an earlier step made it meaningless
+
+
+class AttestationTrust(StrEnum):
+    """How far the Key Attestation can be believed. Only TRUSTED means anchored to a configured Google root."""
+
+    TRUSTED = "TRUSTED"  # chain anchored to a configured root, challenge matches, hardware-backed key
+    UNANCHORED = "UNANCHORED"  # attestation present and consistent, but no roots are configured to anchor it
+    SOFTWARE_ONLY = "SOFTWARE_ONLY"  # attestation present but the key is software-backed
+    UNTRUSTED = "UNTRUSTED"  # unusable chain, not anchored to the configured roots, or wrong challenge
+    ABSENT = "ABSENT"  # no attestation extension in the leaf certificate
+
+
 def _check_jpeg(data: bytes) -> bytes:
     if not data.startswith(_JPEG_MAGIC):
         raise ValueError("keyframe_jpeg_b64 is not a JPEG")
@@ -84,6 +116,31 @@ class VerifyRequest(BaseModel):
     )
 
 
+class IntegrityStep(BaseModel):
+    id: StepId
+    status: StepStatus
+    reason: Reason | None = Field(default=None, description="The `reason` this step produces when FAILED.")
+    detail: str | None = None
+
+
+class IntegrityRecord(BaseModel):
+    """Evidence-integrity record: what was hashed and which checks passed, in evaluation order."""
+
+    hash_algorithm: str
+    payload_sha256: str = Field(description="h: the digest the device signed.")
+    jpeg_sha256: str
+    telemetry_sha256: str
+    attestation_trust: AttestationTrust
+    steps: list[IntegrityStep]
+
+
+class ErrorBody(BaseModel):
+    """Body of 413 and 429 rejections and of 422 (alongside FastAPI's `detail` list)."""
+
+    detail: Any
+    reason: Literal["MALFORMED_REQUEST", "REQUEST_TOO_LARGE", "RATE_LIMITED"]
+
+
 class ClaimRecord(BaseModel):
     id: str
     claim_id: str
@@ -105,6 +162,12 @@ class ClaimRecord(BaseModel):
     image_url: str
     capture_label: CaptureLabel | None = Field(
         default=None, description="Developer-mode label authenticated by the telemetry signature, when available."
+    )
+    attestation_trust: AttestationTrust | None = Field(
+        default=None, description="Mirror of integrity.attestation_trust; null for claims stored before it existed."
+    )
+    integrity: IntegrityRecord | None = Field(
+        default=None, description="Null for claims stored before the integrity record existed."
     )
 
 

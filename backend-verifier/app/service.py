@@ -1,25 +1,32 @@
 """Challenge issuance and claim verification."""
 
 import base64
+import hashlib
 import json
 import secrets
 import sqlite3
 import uuid
 from collections.abc import Callable
 
-from app.attestation import challenge_matches
+from app.attestation import HARDWARE_LEVELS, KeyAttestation, challenge_matches
 from app.canonical import canonical_json, payload_digest
 from app.config import Settings
 from app.provenance import Chain, ChainError, parse_chain, signature_valid
 from app.schemas import (
+    AttestationTrust,
     ChallengeRequest,
     ChallengeResponse,
     ClaimRecord,
+    IntegrityRecord,
+    IntegrityStep,
     Reason,
+    StepId,
+    StepStatus,
     VerifyRequest,
     iso_utc,
 )
 from app.store import Store, dump_json
+from app.trust import Anchor, AnchorResult, anchor_chain, load_roots
 
 
 class ClaimNotFoundError(LookupError):
@@ -35,6 +42,7 @@ class VerifierService:
         self._store = store
         self._ttl = settings.challenge_ttl_seconds
         self._clock = clock
+        self._roots = load_roots(settings.attestation_roots_path)
 
     def issue_challenge(self, req: ChallengeRequest) -> ChallengeResponse:
         nonce = secrets.token_hex(32)
@@ -64,22 +72,48 @@ class VerifierService:
 
         nonce_reason = self._check_nonce(req.nonce, req.claim_id)
         chain: Chain | None
+        chain_error = ""
         try:
             chain = parse_chain(req.attestation_cert_chain_b64)
-        except ChainError:
-            chain = None
+        except ChainError as exc:
+            chain, chain_error = None, str(exc)
         sig_ok = chain is not None and signature_valid(chain.leaf, req.signature_b64, digest)
         attestation = chain.attestation if chain else None
         challenge_ok = None if attestation is None else challenge_matches(attestation.challenge, req.nonce)
+        anchor = anchor_chain(chain.certs, self._roots, self._clock()) if chain else None
+        mismatched = _telemetry_mismatches(req)
 
-        telemetry_ok = _telemetry_consistent(req)
-        reason = self._first_failure(
-            nonce_reason=nonce_reason,
-            chain_ok=chain is not None,
-            challenge_ok=challenge_ok,
-            sig_ok=sig_ok,
-            telemetry_ok=telemetry_ok,
+        steps = [
+            *_nonce_steps(nonce_reason),
+            _step(StepId.CERT_CHAIN, chain is not None, Reason.CERT_CHAIN_INVALID, chain_error or None, skip=False),
+            _anchor_step(anchor),
+            _challenge_step(attestation, challenge_ok),
+            _level_step(attestation),
+            _step(
+                StepId.SIGNATURE,
+                sig_ok,
+                Reason.SIGNATURE_INVALID,
+                None if sig_ok else "signature does not verify over SHA-256(JPEG || canonical telemetry) with the leaf key",
+                skip=chain is None,
+            ),
+            _step(
+                StepId.TELEMETRY_BINDING,
+                not mismatched,
+                Reason.TELEMETRY_MISMATCH,
+                None if not mismatched else "fields differ from the signed telemetry: " + ", ".join(mismatched),
+                skip=False,
+            ),
+        ]
+        trust = _attestation_trust(attestation, challenge_ok, anchor.status if anchor else None)
+        integrity = IntegrityRecord(
+            hash_algorithm="SHA-256(JPEG || canonical_json(telemetry))",
+            payload_sha256=digest.hex(),
+            jpeg_sha256=hashlib.sha256(req.keyframe_jpeg_b64).hexdigest(),
+            telemetry_sha256=hashlib.sha256(telemetry_json).hexdigest(),
+            attestation_trust=trust,
+            steps=steps,
         )
+        reason = next((step.reason for step in steps if step.status is StepStatus.FAILED and step.reason), Reason.OK)
         row_id = uuid.uuid4().hex
         self._store.add_claim(
             {
@@ -101,26 +135,11 @@ class VerifierService:
                 "telemetry": telemetry_json,
                 "signature": req.signature_b64,
                 "cert_chain": dump_json([base64.b64encode(c).decode() for c in req.attestation_cert_chain_b64]),
-                "capture_label": req.capture_label.value if sig_ok and telemetry_ok and req.capture_label else None,
+                "capture_label": req.capture_label.value if sig_ok and not mismatched and req.capture_label else None,
+                "integrity": integrity.model_dump_json(),
             }
         )
         return self.get(row_id)
-
-    @staticmethod
-    def _first_failure(
-        *, nonce_reason: Reason, chain_ok: bool, challenge_ok: bool | None, sig_ok: bool, telemetry_ok: bool
-    ) -> Reason:
-        if nonce_reason is not Reason.OK:
-            return nonce_reason
-        if not chain_ok:
-            return Reason.CERT_CHAIN_INVALID
-        if challenge_ok is False:
-            return Reason.ATTESTATION_CHALLENGE_MISMATCH
-        if not sig_ok:
-            return Reason.SIGNATURE_INVALID
-        if not telemetry_ok:
-            return Reason.TELEMETRY_MISMATCH
-        return Reason.OK
 
     def tamper(self, row_id: str) -> ClaimRecord:
         """DEMO ONLY: flip one stored telemetry byte, then re-verify the signature."""
@@ -132,14 +151,23 @@ class VerifierService:
         digest = payload_digest(row["keyframe"], bytes(telemetry))
         chain = parse_chain([base64.b64decode(c) for c in json.loads(row["cert_chain"])])
         sig_ok = signature_valid(chain.leaf, row["signature"], digest)
-        self._store.update_claim(
-            row_id,
-            telemetry=bytes(telemetry),
-            payload_sha256=digest.hex(),
-            signature_valid=sig_ok,
-            reason=row["reason"] if sig_ok else Reason.SIGNATURE_INVALID.value,
-            tampered=True,
-        )
+        fields: dict[str, object] = {
+            "telemetry": bytes(telemetry),
+            "payload_sha256": digest.hex(),
+            "signature_valid": sig_ok,
+            "reason": row["reason"] if sig_ok else Reason.SIGNATURE_INVALID.value,
+            "tampered": True,
+        }
+        if row["integrity"]:
+            integrity = IntegrityRecord.model_validate_json(row["integrity"])
+            integrity.payload_sha256 = digest.hex()
+            integrity.telemetry_sha256 = hashlib.sha256(telemetry).hexdigest()
+            for step in integrity.steps:
+                if step.id is StepId.SIGNATURE and not sig_ok:
+                    step.status, step.reason = StepStatus.FAILED, Reason.SIGNATURE_INVALID
+                    step.detail = "stored telemetry was altered after signing (demo tamper)"
+            fields["integrity"] = integrity.model_dump_json()
+        self._store.update_claim(row_id, **fields)
         return self.get(row_id)
 
     def _require(self, row_id: str) -> sqlite3.Row:
@@ -158,8 +186,8 @@ class VerifierService:
         return self._require(row_id)["keyframe"]
 
 
-def _telemetry_consistent(req: VerifyRequest) -> bool:
-    """Every unsigned top-level field that is stored or shown must equal what the device signed."""
+def _telemetry_mismatches(req: VerifyRequest) -> list[str]:
+    """Names of unsigned top-level fields (stored or shown) that differ from what the device signed."""
     expected = {
         "schema_version": req.schema_version,
         "claim_id": req.claim_id,
@@ -168,16 +196,97 @@ def _telemetry_consistent(req: VerifyRequest) -> bool:
         "signals": req.signals,
         "device": req.device,
     }
+    mismatched = [key for key, value in expected.items() if req.telemetry.get(key) != value]
     # The optional label is shown to merchants as a tag, so it must be the signed one: absent on both sides, or equal.
     label = req.capture_label.value if req.capture_label else None
     if req.telemetry.get("capture_label") != label or ("capture_label" in req.telemetry) != (label is not None):
-        return False
-    return all(req.telemetry.get(key) == value for key, value in expected.items())
+        mismatched.append("capture_label")
+    return mismatched
+
+
+_NONCE_ORDER = (
+    (StepId.NONCE_ISSUED, Reason.NONCE_UNKNOWN, "no challenge was issued for this nonce"),
+    (StepId.NONCE_CLAIM_BOUND, Reason.NONCE_CLAIM_MISMATCH, "the nonce was issued for a different claim_id"),
+    (StepId.NONCE_UNUSED, Reason.NONCE_REUSED, "the nonce was already consumed by an earlier submission"),
+    (StepId.NONCE_FRESH, Reason.NONCE_EXPIRED, "the nonce expired before submission"),
+)
+
+
+def _nonce_steps(nonce_reason: Reason) -> list[IntegrityStep]:
+    """Nonce checks run in order and stop at the first failure; later ones are SKIPPED."""
+    steps: list[IntegrityStep] = []
+    failed = False
+    for step_id, reason, detail in _NONCE_ORDER:
+        if failed:
+            steps.append(IntegrityStep(id=step_id, status=StepStatus.SKIPPED))
+        elif reason is nonce_reason:
+            failed = True
+            steps.append(IntegrityStep(id=step_id, status=StepStatus.FAILED, reason=reason, detail=detail))
+        else:
+            steps.append(IntegrityStep(id=step_id, status=StepStatus.PASSED))
+    return steps
+
+
+def _step(step_id: StepId, ok: bool, reason: Reason, detail: str | None, *, skip: bool) -> IntegrityStep:
+    if skip:
+        return IntegrityStep(id=step_id, status=StepStatus.SKIPPED, detail="certificate chain unusable")
+    if ok:
+        return IntegrityStep(id=step_id, status=StepStatus.PASSED)
+    return IntegrityStep(id=step_id, status=StepStatus.FAILED, reason=reason, detail=detail)
+
+
+def _anchor_step(anchor: AnchorResult | None) -> IntegrityStep:
+    step_id = StepId.ATTESTATION_ANCHOR
+    if anchor is None:
+        return IntegrityStep(id=step_id, status=StepStatus.SKIPPED, detail="certificate chain unusable")
+    if anchor.status is Anchor.UNANCHORED:
+        return IntegrityStep(id=step_id, status=StepStatus.SKIPPED, detail=anchor.detail)
+    if anchor.status is Anchor.ANCHORED:
+        return IntegrityStep(id=step_id, status=StepStatus.PASSED, detail=anchor.detail)
+    return IntegrityStep(id=step_id, status=StepStatus.FAILED, reason=Reason.CERT_CHAIN_INVALID, detail=anchor.detail)
+
+
+def _challenge_step(attestation: KeyAttestation | None, challenge_ok: bool | None) -> IntegrityStep:
+    step_id = StepId.ATTESTATION_CHALLENGE
+    if attestation is None:
+        return IntegrityStep(id=step_id, status=StepStatus.SKIPPED, detail="no attestation extension in the leaf")
+    if challenge_ok:
+        return IntegrityStep(id=step_id, status=StepStatus.PASSED)
+    return IntegrityStep(
+        id=step_id,
+        status=StepStatus.FAILED,
+        reason=Reason.ATTESTATION_CHALLENGE_MISMATCH,
+        detail="attestation challenge differs from the issued nonce",
+    )
+
+
+def _level_step(attestation: KeyAttestation | None) -> IntegrityStep:
+    step_id = StepId.ATTESTATION_SECURITY_LEVEL
+    if attestation is None:
+        return IntegrityStep(id=step_id, status=StepStatus.SKIPPED, detail="no attestation extension in the leaf")
+    if attestation.security_level in HARDWARE_LEVELS:
+        return IntegrityStep(id=step_id, status=StepStatus.PASSED, detail=attestation.security_level)
+    return IntegrityStep(
+        id=step_id, status=StepStatus.WARNING, detail=f"key is not hardware-backed ({attestation.security_level})"
+    )
+
+
+def _attestation_trust(
+    attestation: KeyAttestation | None, challenge_ok: bool | None, anchor: Anchor | None
+) -> AttestationTrust:
+    if anchor is None or anchor is Anchor.UNTRUSTED or challenge_ok is False:
+        return AttestationTrust.UNTRUSTED
+    if attestation is None:
+        return AttestationTrust.ABSENT
+    if attestation.security_level not in HARDWARE_LEVELS:
+        return AttestationTrust.SOFTWARE_ONLY
+    return AttestationTrust.TRUSTED if anchor is Anchor.ANCHORED else AttestationTrust.UNANCHORED
 
 
 def _to_record(row: sqlite3.Row) -> ClaimRecord:
     level = row["attestation_security_level"]
     match = row["attestation_challenge_match"]
+    integrity = IntegrityRecord.model_validate_json(row["integrity"]) if row["integrity"] else None
     return ClaimRecord(
         id=row["id"],
         claim_id=row["claim_id"],
@@ -198,4 +307,6 @@ def _to_record(row: sqlite3.Row) -> ClaimRecord:
         tampered=bool(row["tampered"]),
         image_url=f"/api/v1/claims/{row['id']}/image",
         capture_label=row["capture_label"] if row["signature_valid"] and row["reason"] != Reason.TELEMETRY_MISMATCH.value else None,
+        attestation_trust=integrity.attestation_trust if integrity else None,
+        integrity=integrity,
     )

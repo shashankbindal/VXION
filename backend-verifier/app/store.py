@@ -36,12 +36,13 @@ CREATE TABLE IF NOT EXISTS claims (
     telemetry BLOB NOT NULL,
     signature BLOB NOT NULL,
     cert_chain TEXT NOT NULL,
-    capture_label TEXT
+    capture_label TEXT,
+    integrity TEXT
 );
 """
 
 # Columns added after the first release, applied to databases created before them.
-_MIGRATIONS = {"claims": {"capture_label": "TEXT"}}
+_MIGRATIONS = {"claims": {"capture_label": "TEXT", "integrity": "TEXT"}}
 
 
 @dataclass(frozen=True)

@@ -16,6 +16,7 @@ class ChainError(ValueError):
 
 @dataclass(frozen=True)
 class Chain:
+    certs: list[x509.Certificate]
     leaf: x509.Certificate
     attestation: KeyAttestation | None
 
@@ -23,8 +24,7 @@ class Chain:
 def parse_chain(chain_der: list[bytes]) -> Chain:
     """Parse DER certs (leaf first), check issuer links and the leaf key type.
 
-    Chain links are verified structurally; trust anchoring to Google's attestation
-    roots is deliberately not claimed here.
+    Chain links are verified structurally; anchoring to roots is app.trust.anchor_chain.
     """
     try:
         certs = [x509.load_der_x509_certificate(der) for der in chain_der]
@@ -36,7 +36,7 @@ def parse_chain(chain_der: list[bytes]) -> Chain:
     key = certs[0].public_key()
     if not (isinstance(key, ec.EllipticCurvePublicKey) and key.curve.name == "secp256r1"):
         raise ChainError("leaf public key is not ECDSA P-256")
-    return Chain(leaf=certs[0], attestation=attestation)
+    return Chain(certs=certs, leaf=certs[0], attestation=attestation)
 
 
 def signature_valid(leaf: x509.Certificate, signature_der: bytes, digest: bytes) -> bool:

@@ -30,6 +30,26 @@
                             }
                         }
                     },
+                    "413": {
+                        "description": "Body larger than the configured limit (reason REQUEST_TOO_LARGE).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded (reason RATE_LIMITED); see Retry-After.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorBody"
+                                }
+                            }
+                        }
+                    },
                     "422": {
                         "description": "Validation Error",
                         "content": {
@@ -64,6 +84,26 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ClaimRecord"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Body larger than the configured limit (reason REQUEST_TOO_LARGE).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded (reason RATE_LIMITED); see Retry-After.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorBody"
                                 }
                             }
                         }
@@ -244,6 +284,18 @@
     },
     "components": {
         "schemas": {
+            "AttestationTrust": {
+                "type": "string",
+                "enum": [
+                    "TRUSTED",
+                    "UNANCHORED",
+                    "SOFTWARE_ONLY",
+                    "UNTRUSTED",
+                    "ABSENT"
+                ],
+                "title": "AttestationTrust",
+                "description": "How far the Key Attestation can be believed. Only TRUSTED means anchored to a configured Google root."
+            },
             "CaptureLabel": {
                 "type": "string",
                 "enum": [
@@ -403,6 +455,28 @@
                             }
                         ],
                         "description": "Developer-mode label authenticated by the telemetry signature, when available."
+                    },
+                    "attestation_trust": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/AttestationTrust"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Mirror of integrity.attestation_trust; null for claims stored before it existed."
+                    },
+                    "integrity": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/IntegrityRecord"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Null for claims stored before the integrity record existed."
                     }
                 },
                 "type": "object",
@@ -428,6 +502,29 @@
                 ],
                 "title": "ClaimRecord"
             },
+            "ErrorBody": {
+                "properties": {
+                    "detail": {
+                        "title": "Detail"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "enum": [
+                            "MALFORMED_REQUEST",
+                            "REQUEST_TOO_LARGE",
+                            "RATE_LIMITED"
+                        ],
+                        "title": "Reason"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "detail",
+                    "reason"
+                ],
+                "title": "ErrorBody",
+                "description": "Body of 413 and 429 rejections and of 422 (alongside FastAPI's `detail` list)."
+            },
             "HTTPValidationError": {
                 "properties": {
                     "detail": {
@@ -440,6 +537,86 @@
                 },
                 "type": "object",
                 "title": "HTTPValidationError"
+            },
+            "IntegrityRecord": {
+                "properties": {
+                    "hash_algorithm": {
+                        "type": "string",
+                        "title": "Hash Algorithm"
+                    },
+                    "payload_sha256": {
+                        "type": "string",
+                        "title": "Payload Sha256",
+                        "description": "h: the digest the device signed."
+                    },
+                    "jpeg_sha256": {
+                        "type": "string",
+                        "title": "Jpeg Sha256"
+                    },
+                    "telemetry_sha256": {
+                        "type": "string",
+                        "title": "Telemetry Sha256"
+                    },
+                    "attestation_trust": {
+                        "$ref": "#/components/schemas/AttestationTrust"
+                    },
+                    "steps": {
+                        "items": {
+                            "$ref": "#/components/schemas/IntegrityStep"
+                        },
+                        "type": "array",
+                        "title": "Steps"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "hash_algorithm",
+                    "payload_sha256",
+                    "jpeg_sha256",
+                    "telemetry_sha256",
+                    "attestation_trust",
+                    "steps"
+                ],
+                "title": "IntegrityRecord",
+                "description": "Evidence-integrity record: what was hashed and which checks passed, in evaluation order."
+            },
+            "IntegrityStep": {
+                "properties": {
+                    "id": {
+                        "$ref": "#/components/schemas/StepId"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/StepStatus"
+                    },
+                    "reason": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/Reason"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "The `reason` this step produces when FAILED."
+                    },
+                    "detail": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Detail"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "id",
+                    "status"
+                ],
+                "title": "IntegrityStep"
             },
             "Reason": {
                 "type": "string",
@@ -455,6 +632,33 @@
                     "TELEMETRY_MISMATCH"
                 ],
                 "title": "Reason"
+            },
+            "StepId": {
+                "type": "string",
+                "enum": [
+                    "NONCE_ISSUED",
+                    "NONCE_CLAIM_BOUND",
+                    "NONCE_UNUSED",
+                    "NONCE_FRESH",
+                    "CERT_CHAIN",
+                    "ATTESTATION_ANCHOR",
+                    "ATTESTATION_CHALLENGE",
+                    "ATTESTATION_SECURITY_LEVEL",
+                    "SIGNATURE",
+                    "TELEMETRY_BINDING"
+                ],
+                "title": "StepId",
+                "description": "Verification steps in the order they are evaluated; the first failed step decides `reason`."
+            },
+            "StepStatus": {
+                "type": "string",
+                "enum": [
+                    "PASSED",
+                    "FAILED",
+                    "WARNING",
+                    "SKIPPED"
+                ],
+                "title": "StepStatus"
             },
             "ValidationError": {
                 "properties": {

@@ -39,8 +39,10 @@ def _name(cn: str) -> x509.Name:
     return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])
 
 
-def _build(subject: str, issuer: str, public_key, signer, extension: bytes | None = None) -> x509.Certificate:
-    now = dt.datetime.now(dt.UTC)
+def _build(
+    subject: str, issuer: str, public_key, signer, extension: bytes | None = None, *, ca: bool = False, now: dt.datetime | None = None
+) -> x509.Certificate:
+    now = now or dt.datetime.now(dt.UTC)
     builder = (
         x509.CertificateBuilder()
         .subject_name(_name(subject))
@@ -50,6 +52,8 @@ def _build(subject: str, issuer: str, public_key, signer, extension: bytes | Non
         .not_valid_before(now - dt.timedelta(days=1))
         .not_valid_after(now + dt.timedelta(days=1))
     )
+    if ca:
+        builder = builder.add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
     if extension is not None:
         builder = builder.add_extension(x509.UnrecognizedExtension(ATTESTATION_OID, extension), critical=False)
     return builder.sign(signer, hashes.SHA256())
@@ -59,22 +63,35 @@ def _b64_cert(cert: x509.Certificate) -> str:
     return base64.b64encode(cert.public_bytes(serialization.Encoding.DER)).decode()
 
 
-def attested_chain_b64(public_key, attestation_challenge: bytes | None) -> list[str]:
-    """Leaf (carrying public_key and, optionally, the attestation extension) issued by a fresh test root."""
-    root_key = ec.generate_private_key(ec.SECP256R1())
-    extension = key_description(attestation_challenge) if attestation_challenge else None
-    root = _build("Test Root", "Test Root", root_key.public_key(), root_key)
-    leaf = _build("Test Leaf", "Test Root", public_key, root_key, extension)
+def attested_chain_b64(
+    public_key, attestation_challenge: bytes | None, *, root_key=None, at: dt.datetime | None = None, security_level: int = 1
+) -> list[str]:
+    """Leaf (carrying public_key and, optionally, the attestation extension) issued by a test root (fresh unless given)."""
+    root_key = root_key or ec.generate_private_key(ec.SECP256R1())
+    extension = key_description(attestation_challenge, security_level) if attestation_challenge else None
+    root = _build("Test Root", "Test Root", root_key.public_key(), root_key, ca=True, now=at)
+    leaf = _build("Test Leaf", "Test Root", public_key, root_key, extension, now=at)
     return [_b64_cert(leaf), _b64_cert(root)]
+
+
+def root_pem(chain_b64: list[str]) -> bytes:
+    """PEM of the last certificate in a chain, i.e. what an operator would pin."""
+    cert = x509.load_der_x509_certificate(base64.b64decode(chain_b64[-1]))
+    return cert.public_bytes(serialization.Encoding.PEM)
 
 
 @dataclass
 class Device:
     attestation_challenge: bytes | None = None
+    root_key: ec.EllipticCurvePrivateKey | None = None
+    at: dt.datetime | None = None
+    security_level: int = 1
     key: ec.EllipticCurvePrivateKey = field(default_factory=lambda: ec.generate_private_key(ec.SECP256R1()))
 
     def __post_init__(self) -> None:
-        self.chain_b64 = attested_chain_b64(self.key.public_key(), self.attestation_challenge)
+        self.chain_b64 = attested_chain_b64(
+            self.key.public_key(), self.attestation_challenge, root_key=self.root_key, at=self.at, security_level=self.security_level
+        )
 
     def submission(self, claim_id: str, nonce: str, jpeg: bytes = JPEG, capture_label: str | None = None) -> dict[str, Any]:
         signals = {"spearman_rho": 0.74, "roi_homography_residual": 4.82, "latency_ms": 620}

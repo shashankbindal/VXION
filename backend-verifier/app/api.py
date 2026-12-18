@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
-from app.schemas import ChallengeRequest, ChallengeResponse, ClaimRecord, VerifyRequest
+from app.schemas import ChallengeRequest, ChallengeResponse, ClaimRecord, ErrorBody, VerifyRequest
 from app.service import ClaimNotFoundError, TamperError, VerifierService
 
 
@@ -15,15 +15,23 @@ def get_service(request: Request) -> VerifierService:
 Service = Annotated[VerifierService, Depends(get_service)]
 
 router = APIRouter(prefix="/api/v1")
+ABUSE_RESPONSES: dict[int | str, dict[str, object]] = {
+    413: {"model": ErrorBody, "description": "Body larger than the configured limit (reason REQUEST_TOO_LARGE)."},
+    429: {"model": ErrorBody, "description": "Rate limit exceeded (reason RATE_LIMITED); see Retry-After."},
+}
 demo_router = APIRouter(prefix="/api/v1")
+ABUSE_RESPONSES: dict[int | str, dict[str, object]] = {
+    413: {"model": ErrorBody, "description": "Body larger than the configured limit (reason REQUEST_TOO_LARGE)."},
+    429: {"model": ErrorBody, "description": "Rate limit exceeded (reason RATE_LIMITED); see Retry-After."},
+}
 
 
-@router.post("/challenge", response_model=ChallengeResponse)
+@router.post("/challenge", response_model=ChallengeResponse, responses=ABUSE_RESPONSES)
 def challenge(body: ChallengeRequest, service: Service) -> ChallengeResponse:
     return service.issue_challenge(body)
 
 
-@router.post("/verify", response_model=ClaimRecord)
+@router.post("/verify", response_model=ClaimRecord, responses=ABUSE_RESPONSES)
 def verify(body: VerifyRequest, service: Service) -> ClaimRecord:
     return service.verify(body)
 

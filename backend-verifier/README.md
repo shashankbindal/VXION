@@ -13,7 +13,10 @@ python -m pytest -q
 ```
 
 Environment (prefix `VIXION_`): `DEMO` (default off), `DB_PATH` (default `data/vixion.db`),
-`CORS_ORIGINS` (default `["http://localhost:3000"]`), `CHALLENGE_TTL_SECONDS` (default 300).
+`CORS_ORIGINS` (default `["http://localhost:3000"]`), `CHALLENGE_TTL_SECONDS` (default 300),
+`ATTESTATION_ROOTS_PATH` (PEM file of Google's Android attestation roots; unset = attestation is `UNANCHORED`),
+`MAX_BODY_BYTES` (default 12 MiB, else 413), `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW_SECONDS`
+(default 60 POSTs per 60 s per client IP, else 429; 0 disables).
 Regenerate the contract snapshot: `curl localhost:8000/openapi.json | python -m json.tool > openapi.json`
 (a test fails if it drifts; `json.dumps(app.openapi(), indent=4)` gives the same). Interactive docs: `/docs`.
 
@@ -80,6 +83,19 @@ attestation_challenge_match, payload_sha256, tampered, image_url, capture_label`
 - `signals.capture_diagnostics` is optional and signed with the rest of the telemetry. Updated sweep clients provide
   the device’s deciding check and its measured and required values, slide duration, observed and gyro-compensated
   motion, fit method, and inlier count when available. Older clients and the still-only path can omit it.
+- `attestation_trust` (optional, `TRUSTED | UNANCHORED | SOFTWARE_ONLY | UNTRUSTED | ABSENT`, null for claims stored
+  before it existed). `TRUSTED` only when the chain is anchored to a configured root, within validity, the challenge
+  matches the nonce and the key is hardware-backed. `UNANCHORED` means present and consistent but no roots are
+  configured, so nothing was proven about Google. `ABSENT`: no attestation extension. `UNTRUSTED`: unusable chain,
+  not anchored to the configured roots, or wrong challenge.
+- `integrity` (optional, null for older claims): `{hash_algorithm, payload_sha256 (h), jpeg_sha256,
+  telemetry_sha256, attestation_trust, steps[]}`; each step is `{id, status: PASSED|FAILED|WARNING|SKIPPED,
+  reason|null, detail|null}` in evaluation order: `NONCE_ISSUED, NONCE_CLAIM_BOUND, NONCE_UNUSED, NONCE_FRESH,
+  CERT_CHAIN, ATTESTATION_ANCHOR, ATTESTATION_CHALLENGE, ATTESTATION_SECURITY_LEVEL, SIGNATURE, TELEMETRY_BINDING`.
+  The first FAILED step supplies `reason`. A later nonce step is `SKIPPED` after the first nonce failure.
+  `TELEMETRY_BINDING` detail names the unsigned fields (for example `device`, `schema_version`) that differ from the
+  signed telemetry. `h` is always computed server-side from what arrived, so a changed JPEG or telemetry shows up as a
+  failed `SIGNATURE` step (the server cannot tell a forged signature from altered bytes).
 - `verified` is true only when `reason == "OK"`.
 - `reason` (first failing check, in this order): `NONCE_UNKNOWN`, `NONCE_CLAIM_MISMATCH`,
   `NONCE_EXPIRED`, `NONCE_REUSED`, `CERT_CHAIN_INVALID`, `ATTESTATION_CHALLENGE_MISMATCH`,
@@ -87,13 +103,20 @@ attestation_challenge_match, payload_sha256, tampered, image_url, capture_label`
 - `attestation` is `present` only if the leaf certificate carries OID `1.3.6.1.4.1.11129.2.1.17`;
   then `attestation_security_level` (`SOFTWARE | TRUSTED_ENVIRONMENT | STRONGBOX`) and
   `attestation_challenge_match` (nonce equality) are filled. Otherwise `absent` and both are `null`.
+- With roots configured, a chain that does not lead to a pinned root (or has an expired certificate or a non-CA
+  issuer) fails as `CERT_CHAIN_INVALID` (the `ATTESTATION_ANCHOR` step says why); `signature_valid` is still reported.
+  Without roots the reason set is unchanged and the demo path keeps working.
+- Non-claim rejections share `{"detail": ..., "reason": ...}`: 422 `MALFORMED_REQUEST`, 413 `REQUEST_TOO_LARGE`,
+  429 `RATE_LIMITED` (with `Retry-After`).
 - A nonce is consumed by the first submission that presents it with the right `claim_id` while
   unexpired; a wrong-`claim_id` attempt does not burn it.
 
 ## Honest limits
 
-Certificate chain links are checked (each cert issued by the next) and the leaf must be P-256,
-but the chain is **not** anchored to Google's attestation roots, and attestation extension fields
-beyond security level and challenge (e.g. verified boot state) are not evaluated. A passing
-signature therefore proves the payload was signed by the key in the submitted chain, not yet that
-the chain is a genuine hardware-backed Android chain.
+Without `ATTESTATION_ROOTS_PATH` the chain is only checked for internal consistency (each cert issued by the next,
+leaf is P-256) and reported `UNANCHORED`: the signature then proves the payload was signed by the key in the
+submitted chain, not that the chain is a genuine hardware-backed Android chain. Roots are never fetched at runtime;
+get them from Google's attestation documentation and save them as PEM. Even when anchored, revocation (Google's
+attestation status list) and attestation fields beyond security level and challenge (verified boot state, OS patch
+level, key purpose) are not evaluated. The device-reported verdict is verified as signed, not recomputed. Rate
+limiting is in-memory per process and keyed on the socket peer address.
