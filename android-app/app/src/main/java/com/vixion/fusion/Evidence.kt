@@ -72,4 +72,6 @@ data class Assessment(
     val spearmanRho: Double?,
     /** Fused score S, present only when the capture was actually scored. */
     val score: Double?,
+    /** True when the verdict came from the background-leakage gate (planar item inside a non-planar surrounding). */
+    val backgroundLeakage: Boolean = false,
 )

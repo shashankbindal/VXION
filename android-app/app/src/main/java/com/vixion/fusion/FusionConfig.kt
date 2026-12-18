@@ -7,7 +7,8 @@ package com.vixion.fusion
  * calibration clips, one replay screen, one phone, no sanity clips yet. Source of truth: contracts/calibration_v1.json
  * (FusionConfigCalibrationTest asserts these defaults equal it; the Python defaults are asserted against it too).
  * Default operating point is geometry-only: [useDepth] is false, the depth model is not run at sweep time and the
- * score is the normalised ROI homography residual alone. [WITH_DEPTH] is the tuned geometry+depth preset.
+ * score is the normalised ROI homography residual alone. [WITH_DEPTH] is the tuned geometry+depth preset and
+ * [WITH_DEPTH_VETO] keeps the geometry score and lets depth only downgrade a pass.
  *
  * All other thresholds (quality gates, homography sanity, leakage) are retained / UNCALIBRATED: they were not tuned
  * on the calibration clips. Do not report accuracy figures from them.
@@ -50,12 +51,29 @@ data class FusionConfig(
     val residualSaturationPx: Double = 4.0,
     val tauHigh: Double = 0.627387774158304,
     val tauLow: Double = 0.48447666974732795,
+    /**
+     * Smallest ROI residual per px of lateral translation that a real calibration clip showed (geometry-only score).
+     * A low residual only raises RECAPTURE_SUSPECTED when the sweep moved far enough that a real item with that little
+     * relief would still have risen above [tauLow]; otherwise the capture abstains. 0 switches the gate off.
+     */
+    val minReliefRatio: Double = 0.048117921749654284,
+    /**
+     * Depth veto (needs [useDepth] and [wDepth] = 0): a geometry pass becomes INSUFFICIENT_EVIDENCE when the depth rank
+     * correlation is defined, the depth map is not flat and rho is below this. Depth never creates a pass.
+     */
+    val depthVetoRho: Double? = null,
 
     // --- anti-background-leakage (spec 4.2) ---
     /** Flag a flat item on a real 3D background: border residual >= this while ROI residual <= [leakageRoiMaxPx]. */
     val leakageBorderMinPx: Double = 4.0,
     val leakageRoiMaxPx: Double = 1.0,
 ) {
+    /** True when depth enters the score (the fused configuration), as opposed to geometry-only or veto-only. */
+    val fusesDepth: Boolean get() = useDepth && wDepth > 0
+
+    /** Lateral translation (px) below which a low residual cannot raise a suspicion; null when the gate is off. */
+    val minTranslationForSuspicionPx: Double? get() = if (minReliefRatio > 0 && !fusesDepth) tauLow * residualSaturationPx / minReliefRatio else null
+
     init {
         require(wDepth >= 0 && wGeometry >= 0) { "weights must be non-negative" }
         require(kotlin.math.abs(wDepth + wGeometry - 1.0) < 1e-9) { "weights must sum to 1" }
@@ -66,13 +84,18 @@ data class FusionConfig(
         require(minHomographyInliers >= 4 && minHomographyInlierFrac in 0.0..1.0) { "homography consensus out of range" }
         require(maxHomographyLocalDistortion.isFinite() && maxHomographyLocalDistortion >= 2)
         require(maxHomographyAreaScale > 1) { "maxHomographyAreaScale must exceed 1" }
+        require(minReliefRatio.isFinite() && minReliefRatio >= 0) { "minReliefRatio must be non-negative" }
+        require(depthVetoRho == null || (useDepth && wDepth == 0.0)) { "a depth veto needs useDepth and a zero depth weight" }
     }
 
     companion object {
         /** Tuned geometry + depth operating point (calibration_v1.json `geometry_depth`); needs the ONNX depth model. */
         val WITH_DEPTH = FusionConfig(
             useDepth = true, wDepth = 0.8, wGeometry = 0.2, residualSaturationPx = 8.0,
-            tauHigh = 0.4936003353901077, tauLow = 0.2810947161329349,
+            tauHigh = 0.4936003353901077, tauLow = 0.2810947161329349, minReliefRatio = 0.0,
         )
+
+        /** Geometry-only score and verdicts, plus a depth veto (calibration_v1.json `geometry_depth_veto`); needs the ONNX model. */
+        val WITH_DEPTH_VETO = FusionConfig(useDepth = true, depthVetoRho = 0.24043360381939097)
     }
 }

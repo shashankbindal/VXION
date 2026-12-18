@@ -1,6 +1,6 @@
 package com.vixion.fusion
 
-/** Pure decision logic: quality gates, flat-scene abstention, score fusion and the 3-state verdict. */
+/** Pure decision logic: quality gates, background leakage, score fusion, the relief and depth-veto downgrades and the 3-state verdict. */
 class FusionEngine(val config: FusionConfig) {
 
     /** Hard geometry-only gates. Run before the (expensive) depth model so failed captures skip inference. */
@@ -44,28 +44,61 @@ class FusionEngine(val config: FusionConfig) {
     fun abstain(reason: InsufficientReason) = Assessment(Verdict.INSUFFICIENT_EVIDENCE, reason, null, null)
 
     /**
-     * [depth] is required only when [FusionConfig.useDepth]; in the default geometry-only configuration it is ignored:
-     * no flat-scene abstention, no leakage shortcut, no rho, and the score is the normalised ROI residual alone.
+     * Background-leakage gate (spec 4.2): a planar ROI inside a non-planar, measurable surrounding is a flat screen or
+     * print held in front of a real scene. A diverged border fit is no evidence of a 3-D background, so it never fires.
+     */
+    fun leakage(geometry: GeometryEvidence): Boolean {
+        val roi = geometry.roiResidualPx ?: return false
+        val border = saneBorderResidualPx(geometry) ?: return false
+        return border >= config.leakageBorderMinPx && roi <= config.leakageRoiMaxPx
+    }
+
+    /** The border residual when its fit can be read as evidence, else null. */
+    fun saneBorderResidualPx(geometry: GeometryEvidence): Double? = geometry.borderResidualPx?.takeIf {
+        homographySane(it, geometry.borderHomography, geometry.frameWidthPx, geometry.frameHeightPx)
+    }
+
+    /**
+     * True when a low residual cannot be read as suspicion: the sweep moved too little for a real item with the least
+     * relief seen in calibration to have risen above the suspect band. Always false when the gate is off.
+     */
+    fun lacksReliefEvidence(geometry: GeometryEvidence): Boolean =
+        config.minTranslationForSuspicionPx?.let { geometry.lateralTranslationPx < it } ?: false
+
+    /**
+     * Decision order: quality gates, background leakage, then either the fused depth score (wDepth > 0) or the geometry
+     * score. The geometry score may be refined only downwards: a suspicion on a sweep too short to support it abstains,
+     * and a pass is vetoed by the depth model when [FusionConfig.depthVetoRho] is set.
+     *
+     * [depth] is required in the fused configuration. In the veto configuration it is optional: pass null when the model
+     * was not run (it is only needed once geometry passes) and the geometry verdict stands. With depth off it is ignored.
      */
     fun decide(geometry: GeometryEvidence, depth: DepthEvidence?): Assessment {
         checkQuality(geometry)?.let { return abstain(it) }
         val roiResidual = requireNotNull(geometry.roiResidualPx) // guaranteed non-null by checkQuality
-        if (!config.useDepth) return verdictFor(score(roiResidual, null), null)
-        requireNotNull(depth) { "useDepth is on: depth evidence is required" }
-        if (depth.depthVariance < config.flatDepthVariance) return abstain(InsufficientReason.FLAT_SCENE)
+        val measured = depth.takeIf { config.useDepth }
+        if (config.fusesDepth) requireNotNull(measured) { "the fused depth configuration needs depth evidence" }
+        val rho = measured?.let { Spearman.rho(it.aiDepth, it.physicalDepth) }
+        if (leakage(geometry)) return Assessment(Verdict.RECAPTURE_SUSPECTED, null, rho, null, backgroundLeakage = true)
 
-        // A diverged border fit is no evidence of a 3-D background either: it must not trigger the leakage rule.
-        val border = geometry.borderResidualPx?.takeIf {
-            homographySane(it, geometry.borderHomography, geometry.frameWidthPx, geometry.frameHeightPx)
+        if (measured != null && config.fusesDepth) {
+            if (measured.depthVariance < config.flatDepthVariance) return abstain(InsufficientReason.FLAT_SCENE)
+            return verdictFor(score(roiResidual, rho ?: return abstain(InsufficientReason.DEGENERATE_CORRELATION)), rho)
         }
-        if (border != null && border >= config.leakageBorderMinPx && roiResidual <= config.leakageRoiMaxPx) {
-            // Planar ROI inside a non-planar surrounding: a flat screen on a real 3D desk (spec 4.2).
-            return Assessment(Verdict.RECAPTURE_SUSPECTED, null, Spearman.rho(depth.aiDepth, depth.physicalDepth), null)
+        val banded = verdictFor(score(roiResidual, null), rho)
+        return when {
+            banded.verdict == Verdict.RECAPTURE_SUSPECTED && lacksReliefEvidence(geometry) ->
+                banded.copy(verdict = Verdict.INSUFFICIENT_EVIDENCE, insufficientReason = InsufficientReason.LOW_RELIEF_EVIDENCE)
+            banded.verdict == Verdict.CAPTURE_CHECKS_PASSED && depthVetoes(measured, rho) ->
+                banded.copy(verdict = Verdict.INSUFFICIENT_EVIDENCE, insufficientReason = InsufficientReason.DEPTH_CONTRADICTS_GEOMETRY)
+            else -> banded
         }
+    }
 
-        val rho = Spearman.rho(depth.aiDepth, depth.physicalDepth)
-            ?: return abstain(InsufficientReason.DEGENERATE_CORRELATION)
-        return verdictFor(score(roiResidual, rho), rho)
+    /** A flat depth map or an undefined correlation says nothing about the scene, so only a measured low rho vetoes. */
+    fun depthVetoes(depth: DepthEvidence?, rho: Double?): Boolean {
+        val limit = config.depthVetoRho ?: return false
+        return depth != null && rho != null && depth.depthVariance >= config.flatDepthVariance && rho < limit
     }
 
     /** Fused score; [rho] is null in the geometry-only configuration. A negative rank correlation adds nothing. */

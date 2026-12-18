@@ -11,9 +11,12 @@ enum class GateId {
     HOMOGRAPHY_SANITY,
     TRANSLATION,
     GATE_VIOLATIONS,
+    BACKGROUND_LEAKAGE,
     DEPTH_VARIANCE,
     DEPTH_CORRELATION,
+    RELIEF_EVIDENCE,
     FUSED_SCORE,
+    DEPTH_VETO,
 }
 
 /** Outcome of a check: [passed] is null when it was never evaluated because an earlier check already decided. */
@@ -73,50 +76,64 @@ object GateReport {
             "<= %.0f%%".f(config.maxGateViolationFraction * 100),
         )
 
-        if (!config.useDepth) {
-            // Geometry-only operating point: the depth model is never run, so its checks are not computed.
-            add(GateId.DEPTH_VARIANCE, null, "not computed (depth off)", "not used")
-            add(GateId.DEPTH_CORRELATION, null, "not computed (depth off)", "not used")
-            val score = assessment.score
-            add(
-                GateId.FUSED_SCORE,
-                score?.let { it >= config.tauHigh },
-                score?.let { "S %.3f = residual %.2f px / %.1f px, clipped".f(it, geometry.roiResidualPx ?: 0.0, config.residualSaturationPx) } ?: "not computed",
-                ">= %.3f pass, <= %.3f suspect".f(config.tauHigh, config.tauLow),
-            )
-            return checks
-        }
-        if (depth == null) {
-            // The depth model is only run once every geometry gate passed.
-            add(GateId.DEPTH_VARIANCE, null, "not run", ">= %.3f".f(config.flatDepthVariance))
-            add(GateId.DEPTH_CORRELATION, null, "not run", "defined")
-            add(GateId.FUSED_SCORE, null, "not run", ">= %.2f pass, <= %.2f suspect".f(config.tauHigh, config.tauLow))
-            return checks
-        }
-        add(GateId.DEPTH_VARIANCE, depth.depthVariance >= config.flatDepthVariance, "%.4f".f(depth.depthVariance), ">= %.3f".f(config.flatDepthVariance))
+        val leaking = engine.leakage(geometry)
+        add(GateId.BACKGROUND_LEAKAGE, !leaking, leakageMeasured(geometry, engine), "not (border >= %.1f px with ROI <= %.1f px)".f(config.leakageBorderMinPx, config.leakageRoiMaxPx))
+
         val rho = assessment.spearmanRho
-        val leakage = assessment.verdict == Verdict.RECAPTURE_SUSPECTED && assessment.score == null
-        add(GateId.DEPTH_CORRELATION, if (leakage) null else rho != null, rho?.let { "rho %.3f".f(it) } ?: "undefined", "defined")
         val score = assessment.score
-        val scoreText = if (leakage) {
-            "planar item on 3D background (border %.2f px, ROI %.2f px)".f(geometry.borderResidualPx ?: 0.0, geometry.roiResidualPx ?: 0.0)
+        if (config.fusesDepth) {
+            if (depth == null) {
+                // The depth model is only run once every geometry gate passed.
+                add(GateId.DEPTH_VARIANCE, null, "not run", ">= %.3f".f(config.flatDepthVariance))
+                add(GateId.DEPTH_CORRELATION, null, "not run", "defined")
+            } else {
+                add(GateId.DEPTH_VARIANCE, depth.depthVariance >= config.flatDepthVariance, "%.4f".f(depth.depthVariance), ">= %.3f".f(config.flatDepthVariance))
+                add(GateId.DEPTH_CORRELATION, rho != null, rho?.let { "rho %.3f".f(it) } ?: "undefined", "defined")
+            }
         } else {
-            score?.let {
+            // Depth is not part of the score here: its numbers are shown when it ran, but only DEPTH_VETO can act on them.
+            add(GateId.DEPTH_VARIANCE, null, depth?.let { "%.4f".f(it.depthVariance) } ?: depthNotComputed(config), "only a non-flat map can veto")
+            add(GateId.DEPTH_CORRELATION, null, rho?.let { "rho %.3f".f(it) } ?: depthNotComputed(config), "only a defined rho can veto")
+        }
+
+        val neededPx = config.minTranslationForSuspicionPx
+        add(
+            GateId.RELIEF_EVIDENCE,
+            neededPx?.let { assessment.insufficientReason != InsufficientReason.LOW_RELIEF_EVIDENCE },
+            neededPx?.let { "%.1f px lateral translation".f(geometry.lateralTranslationPx) } ?: "not used",
+            neededPx?.let { ">= %.1f px for a low residual to raise suspicion".f(it) } ?: "not used",
+        )
+
+        val scoreText = score?.let {
+            if (config.fusesDepth) {
                 val normalised = ((geometry.roiResidualPx ?: 0.0) / config.residualSaturationPx).coerceIn(0.0, 1.0)
                 "S %.3f = %.2f x rho+ %.2f + %.2f x residual %.2f".f(it, config.wDepth, (rho ?: 0.0).coerceIn(0.0, 1.0), config.wGeometry, normalised)
-            } ?: "not computed"
-        }
+            } else {
+                "S %.3f = residual %.2f px / %.1f px, clipped".f(it, geometry.roiResidualPx ?: 0.0, config.residualSaturationPx)
+            }
+        } ?: "not computed"
+        add(GateId.FUSED_SCORE, score?.let { it >= config.tauHigh }, scoreText, ">= %.3f pass, <= %.3f suspect".f(config.tauHigh, config.tauLow))
+
+        val limit = config.depthVetoRho
         add(
-            GateId.FUSED_SCORE,
+            GateId.DEPTH_VETO,
+            if (limit == null || depth == null) null else assessment.insufficientReason != InsufficientReason.DEPTH_CONTRADICTS_GEOMETRY,
             when {
-                leakage -> false
-                score == null -> null
-                else -> score >= config.tauHigh
+                limit == null -> "not used"
+                depth == null -> "not run (geometry did not pass)"
+                rho == null || depth.depthVariance < config.flatDepthVariance -> "depth uninformative: cannot veto"
+                else -> "rho %.3f".f(rho)
             },
-            scoreText,
-            ">= %.2f pass, <= %.2f suspect".f(config.tauHigh, config.tauLow),
+            limit?.let { "rho >= %.3f or depth uninformative".f(it) } ?: "not used",
         )
         return checks
+    }
+
+    private fun depthNotComputed(config: FusionConfig) = if (config.useDepth) "not run (geometry did not pass)" else "not computed (depth off)"
+
+    private fun leakageMeasured(geometry: GeometryEvidence, engine: FusionEngine): String {
+        val roi = geometry.roiResidualPx ?: return "no ROI fit"
+        return engine.saneBorderResidualPx(geometry)?.let { "border %.2f px, ROI %.2f px".f(it, roi) } ?: "ROI %.2f px, no sane border fit".f(roi)
     }
 
     /** Every sanity measurement of a fit in one line, e.g. for the 2776.9 px case that used to pass as maximal evidence. */

@@ -15,6 +15,7 @@ import com.vixion.fusion.DepthEvidence
 import com.vixion.fusion.FusionEngine
 import com.vixion.fusion.GateCheck
 import com.vixion.fusion.GateReport
+import com.vixion.fusion.Verdict
 import com.vixion.geometry.FlowVector
 import com.vixion.geometry.Roi
 import java.io.ByteArrayOutputStream
@@ -47,7 +48,7 @@ class DebugArtifacts(
 }
 
 /** The thresholds a score is read against, as configured when it was computed. */
-data class ScoreBand(val tauLow: Double, val tauHigh: Double, val useDepth: Boolean)
+data class ScoreBand(val tauLow: Double, val tauHigh: Double, val fusesDepth: Boolean)
 
 class AssessmentResult(
     val assessment: Assessment,
@@ -62,7 +63,7 @@ class AssessmentResult(
     val band: ScoreBand? = null,
 )
 
-/** Turns a finished sweep into a verdict: quality gates, then (only if useDepth) depth model, then fusion. Runs off the main thread. */
+/** Turns a finished sweep into a verdict: quality gates, then (only if useDepth) the depth model, then fusion or the depth veto. Runs off the main thread. */
 class AssessmentPipeline(private val depth: DepthEstimator, private val engine: FusionEngine) {
 
     /** [keepDebug] retains the keyframe and heatmap for the debug view; otherwise every bitmap is recycled here. */
@@ -79,11 +80,17 @@ class AssessmentPipeline(private val depth: DepthEstimator, private val engine: 
             // Default geometry-only operating point: no ONNX inference at sweep time (latency / thermal).
             !engine.config.useDepth -> engine.decide(evidence, null)
             else -> {
-                val map = depth.estimate(sweep.keyframe).also { depthMap = it }
-                val ai = DoubleArray(evidence.roiKeypoints) { i ->
-                    map.sample(geometry.roiStart[2 * i], geometry.roiStart[2 * i + 1], sweep.keyframe.width, sweep.keyframe.height)
+                // The veto configuration lets depth only downgrade a pass, so the model runs only after geometry passed.
+                val geometryVerdict = if (engine.config.fusesDepth) null else engine.decide(evidence, null)
+                if (geometryVerdict != null && geometryVerdict.verdict != Verdict.CAPTURE_CHECKS_PASSED) {
+                    geometryVerdict
+                } else {
+                    val map = depth.estimate(sweep.keyframe).also { depthMap = it }
+                    val ai = DoubleArray(evidence.roiKeypoints) { i ->
+                        map.sample(geometry.roiStart[2 * i], geometry.roiStart[2 * i + 1], sweep.keyframe.width, sweep.keyframe.height)
+                    }
+                    DepthEvidence.of(ai, geometry.roiParallaxPx).also { depthEvidence = it }.let { engine.decide(evidence, it) }
                 }
-                DepthEvidence.of(ai, geometry.roiParallaxPx).also { depthEvidence = it }.let { engine.decide(evidence, it) }
             }
         }
 
@@ -96,7 +103,7 @@ class AssessmentPipeline(private val depth: DepthEstimator, private val engine: 
             roiHomographyResidual = Signals.round4(evidence.roiResidualPx),
             depthVariance = Signals.round4(depthEvidence?.depthVariance),
             roiKeypoints = evidence.roiKeypoints,
-            inferenceBackend = depthMap?.backend ?: BACKEND_NONE, // NONE = the depth model was not run (useDepth off or gate failed)
+            inferenceBackend = depthMap?.backend ?: BACKEND_NONE, // NONE = the depth model was not run (useDepth off, a gate failed or geometry did not pass)
             latencyMs = latencyMs,
             captureDiagnostics = CaptureDiagnostics(
                 assessmentReason = assessment.insufficientReason?.name,
@@ -126,7 +133,7 @@ class AssessmentPipeline(private val depth: DepthEstimator, private val engine: 
         )
         return AssessmentResult(
             assessment, signals, jpeg, debug, gates, sweep.timing, sweep.measuredFps,
-            ScoreBand(engine.config.tauLow, engine.config.tauHigh, engine.config.useDepth),
+            ScoreBand(engine.config.tauLow, engine.config.tauHigh, engine.config.fusesDepth),
         )
     }
 

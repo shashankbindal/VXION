@@ -24,4 +24,8 @@ enum class InsufficientReason {
     FLAT_SCENE,
     DEGENERATE_CORRELATION,
     SCORE_IN_UNCERTAIN_BAND,
+    /** The residual is low but the sweep was too short to tell a flat photo from a low-relief real item. */
+    LOW_RELIEF_EVIDENCE,
+    /** Geometry passed, but the depth model's depth order disagrees with the measured parallax (depth veto). */
+    DEPTH_CONTRADICTS_GEOMETRY,
 }

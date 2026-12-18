@@ -16,7 +16,7 @@ class VixionApp : Application() {
 
     val captureConfig = CaptureConfig()
     val geometryConfig = GeometryConfig()
-    val fusionConfig = FusionConfig()
+    val fusionConfig = if (BuildConfig.DEPTH_VETO) FusionConfig.WITH_DEPTH_VETO else FusionConfig()
     val depthEstimator by lazy { DepthEstimator(this) }
 
     /** False when the native OpenCV library could not be loaded; the sweep cannot run then. */
