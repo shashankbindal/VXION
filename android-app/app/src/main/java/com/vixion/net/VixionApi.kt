@@ -46,6 +46,10 @@ data class VerifyRequest(
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     @SerialName("capture_label") val captureLabel: String? = null,
+    /** Base64 JPEGs whose SHA-256 hashes are signed in telemetry.evidence_frames; omitted when there are none. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName("evidence_frames_jpeg_b64") val evidenceFramesJpegB64: List<String>? = null,
 )
 
 /** The verifier's raw answer; its response schema is owned by the backend, so the app only reports it. */

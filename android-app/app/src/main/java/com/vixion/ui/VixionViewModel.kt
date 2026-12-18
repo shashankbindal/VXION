@@ -163,7 +163,7 @@ class VixionViewModel(application: Application) : AndroidViewModel(application) 
         update { copy(submit = SubmitState.InFlight) }
         viewModelScope.launch {
             val next = try {
-                val payload = ClaimPayload(result.assessment.verdict.wireName, result.signals, result.keyframeJpeg, attempt.captureLabel)
+                val payload = ClaimPayload(result.assessment.verdict.wireName, result.signals, result.keyframeJpeg, attempt.captureLabel, result.evidenceFrames)
                 val outcome = submitter.submit(attempt.claimId, orderValue, payload)
                 val record = if (outcome.accepted) parseClaimRecord(outcome.body) else null
                 SubmitState.Done(

@@ -54,7 +54,7 @@ data class SweepTiming(
 )
 
 sealed interface SweepOutcome {
-    /** [keyframe] is owned by the receiver, who must recycle it. */
+    /** [keyframe] and [evidence] are owned by the receiver, who must recycle them. */
     class Completed(
         val geometry: SweepGeometry,
         val keyframe: Bitmap,
@@ -62,9 +62,14 @@ sealed interface SweepOutcome {
         val measuredFps: Double,
         val roi: Roi,
         val timing: SweepTiming,
+        /** Sharp frames from later in the slide, owned like [keyframe]; offsets are measured from the keyframe. */
+        val evidence: List<EvidenceCandidate<Bitmap>> = emptyList(),
     ) : SweepOutcome {
-        /** Frees the keyframe when the outcome is dropped instead of handed on (cancellation, failed assessment). */
-        fun release() = keyframe.recycle()
+        /** Frees the bitmaps when the outcome is dropped instead of handed on (cancellation, failed assessment). */
+        fun release() {
+            keyframe.recycle()
+            evidence.forEach { it.frame.recycle() }
+        }
     }
 
     /** [detail] holds the measured values behind the failure, in plain words, when there are any. */
@@ -154,6 +159,7 @@ class SweepRecorder(
         // Last measured live values, reported when the keyframe search times out.
         private var lastAngularSpeed = 0.0
         private var bestBlur = 0.0
+        private val evidence = EvidenceSelector<Bitmap>(config.minLaplacianVariance) { it.recycle() }
 
         @Synchronized
         override fun analyze(image: ImageProxy) {
@@ -246,6 +252,7 @@ class SweepRecorder(
                     }
                     if (motionStartNs != 0L) {
                         slideFrames++
+                        evidence.offer(progress, blur, (timestampNs - sweepStartNs) / NS_PER_MS) { toBitmap(frame) }
                         if (CoachingGate.countsAsViolation(coaching)) violations++
                         val elapsedMs = (timestampNs - motionStartNs) / NS_PER_MS
                         val manual = finishRequested.get()
@@ -317,13 +324,14 @@ class SweepRecorder(
                 return
             }
             originalRoiTracks = counts.sum()
-            val bitmap = Bitmap.createBitmap(rgba.cols(), rgba.rows(), Bitmap.Config.ARGB_8888)
-            Utils.matToBitmap(rgba, bitmap)
-            keyframe = bitmap
+            keyframe = toBitmap(rgba)
             sweepStartNs = timestampNs
             _status.value = SweepStatus(SweepStage.WAITING_FOR_MOTION, 0f, config.maxSweepDurationMs)
             Log.d(TAG, "keyframe: %d ROI + border keypoints, sharpness %.0f".format(java.util.Locale.US, activeTracker.trackedCount, bestBlur))
         }
+
+        private fun toBitmap(rgba: Mat): Bitmap =
+            Bitmap.createBitmap(rgba.cols(), rgba.rows(), Bitmap.Config.ARGB_8888).also { Utils.matToBitmap(rgba, it) }
 
         private fun complete(activeTracker: SweepTracker, activeRoi: Roi, timestampNs: Long) {
             val violationFraction = if (slideFrames == 0) 1.0 else violations.toDouble() / slideFrames
@@ -335,7 +343,7 @@ class SweepRecorder(
             Log.d(TAG, "sweep done: %d frames in %d ms (hold %d ms, slide %d ms / %d frames), violations %d".format(
                 java.util.Locale.US, frames, elapsedNs / NS_PER_MS, timing.holdMs, timing.slideMs, slideFrames, violations,
             ))
-            finish(SweepOutcome.Completed(geometry, bitmap, frames, frames / (elapsedNs * 1e-9), activeRoi, timing))
+            finish(SweepOutcome.Completed(geometry, bitmap, frames, frames / (elapsedNs * 1e-9), activeRoi, timing, evidence.take()))
         }
 
         private fun finish(outcome: SweepOutcome) {
@@ -374,6 +382,7 @@ class SweepRecorder(
             if (closed) return
             closed = true
             tracker?.close()
+            evidence.clear()
             keyframe?.recycle()
             keyframe = null
             gray.release()

@@ -3,6 +3,7 @@ package com.vixion.pipeline
 import android.graphics.Bitmap
 import android.os.Debug
 import android.util.Log
+import com.vixion.capture.EvidenceFrames
 import com.vixion.capture.SweepOutcome
 import com.vixion.capture.SweepTiming
 import com.vixion.crypto.CaptureCheck
@@ -61,6 +62,8 @@ class AssessmentResult(
     val measuredFps: Double? = null,
     /** Null for the accessible fallback (nothing was scored). */
     val band: ScoreBand? = null,
+    /** Extra sharp frames from the slide, JPEG-encoded and within the size cap; empty for the accessible fallback. */
+    val evidenceFrames: List<EvidenceJpeg> = emptyList(),
 )
 
 /** Turns a finished sweep into a verdict: quality gates, then (only if useDepth) the depth model, then fusion or the depth veto. Runs off the main thread. */
@@ -94,7 +97,11 @@ class AssessmentPipeline(private val depth: DepthEstimator, private val engine: 
             }
         }
 
-        val jpeg = ByteArrayOutputStream().also { sweep.keyframe.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }.toByteArray()
+        val jpeg = encodeJpeg(sweep.keyframe, JPEG_QUALITY)
+        val evidenceFrames = sweep.evidence.mapNotNull { candidate ->
+            EvidenceFrames.fit { encodeJpeg(candidate.frame, it) }?.let { EvidenceJpeg(it, candidate.offsetMs) }
+        }
+        sweep.evidence.forEach { it.frame.recycle() }
         val latencyMs = (System.nanoTime() - startedNs) / 1_000_000
         val gates = GateReport.build(engine.config, evidence, depthEvidence, assessment)
         val stoppingCheck = GateReport.firstFailure(gates)
@@ -135,8 +142,12 @@ class AssessmentPipeline(private val depth: DepthEstimator, private val engine: 
         return AssessmentResult(
             assessment, signals, jpeg, debug, gates, sweep.timing, sweep.measuredFps,
             ScoreBand(engine.config.tauLow, engine.config.tauHigh, engine.config.fusesDepth),
+            evidenceFrames,
         )
     }
+
+    private fun encodeJpeg(bitmap: Bitmap, quality: Int): ByteArray =
+        ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
 
     private fun stats(sweep: SweepOutcome.Completed, map: DepthMap?, latencyMs: Long): DebugStats {
         val runtime = Runtime.getRuntime()

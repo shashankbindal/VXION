@@ -56,6 +56,16 @@ data class CaptureDiagnostics(
     @SerialName("compensated_horizontal_px") val compensatedHorizontalPx: Double? = null,
 )
 
+/** A signed reference to one extra evidence frame: the digest of its JPEG and when it was taken after the keyframe. */
+@Serializable
+data class EvidenceFrameRef(val sha256: String, @SerialName("offset_ms") val offsetMs: Long) {
+    companion object {
+        fun of(jpeg: ByteArray, offsetMs: Long) = EvidenceFrameRef(sha256Hex(jpeg), offsetMs)
+
+        fun sha256Hex(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    }
+}
+
 @Serializable
 data class CaptureCheck(val id: String, val measured: String, val required: String)
 
@@ -75,6 +85,13 @@ data class Telemetry(
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     @SerialName("capture_label") val captureLabel: String? = null,
+    /**
+     * Hashes and time offsets of up to 3 extra frames from the same sweep, in upload order. Omitted when there are none,
+     * so claims without them keep their exact bytes; never an empty list.
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName("evidence_frames") val evidenceFrames: List<EvidenceFrameRef>? = null,
 ) {
     fun toJson(): JsonObject = payloadJson.encodeToJsonElement(this) as JsonObject
 }
