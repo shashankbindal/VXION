@@ -118,6 +118,7 @@ const STEP_LABELS: Record<string, string> = {
   ATTESTATION_SECURITY_LEVEL: "Key is hardware-backed",
   SIGNATURE: "Signature matches the signed data",
   TELEMETRY_BINDING: "Reported fields match the signed data",
+  EVIDENCE_FRAMES: "Extra frames match the signed hashes",
 };
 
 const STEP_STATUS: Record<StepStatus, { result: string; tone: Tone }> = {

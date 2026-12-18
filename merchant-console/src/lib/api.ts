@@ -81,6 +81,16 @@ export interface Signals {
   captureDiagnostics?: CaptureDiagnostics;
 }
 
+/** An extra frame from the same sweep; the backend lists only frames whose bytes matched the signed hashes. */
+export interface EvidenceFrame {
+  /** 1-based among the extra frames; the keyframe is not numbered here. */
+  index: number;
+  sha256: string;
+  /** Signed time after the keyframe. */
+  offsetMs: number;
+  sizeBytes: number;
+}
+
 export interface Claim {
   /** Unique per submission; used for selection and every per-record endpoint. */
   id: string;
@@ -104,6 +114,8 @@ export interface Claim {
   attestationTrust?: AttestationTrust;
   /** Absent for claims stored before the integrity record existed. */
   integrity?: Integrity;
+  /** Absent when the claim has no extra frames (older claims, still-only path, or frames that failed the check). */
+  evidenceFrames?: EvidenceFrame[];
 }
 
 export type TamperResult = "applied" | "unavailable";
@@ -123,6 +135,10 @@ const claimsPath = "/api/v1/claims";
 
 export function claimImageUrl(id: string): string {
   return `${BASE_URL}${claimsPath}/${encodeURIComponent(id)}/image`;
+}
+
+export function claimFrameUrl(id: string, index: number): string {
+  return `${BASE_URL}${claimsPath}/${encodeURIComponent(id)}/frames/${index}`;
 }
 
 type Raw = Record<string, unknown>;
@@ -204,6 +220,18 @@ function parseIntegrity(input: unknown): Integrity | undefined {
   };
 }
 
+/** Optional and best-effort, like the integrity record: malformed entries are dropped rather than failing the claim. */
+function parseEvidenceFrames(input: unknown): EvidenceFrame[] | undefined {
+  if (!Array.isArray(input)) return undefined;
+  const frames = input.flatMap((item): EvidenceFrame[] =>
+    isRecord(item) && isNumber(item.index) && Number.isInteger(item.index) && item.index >= 1 && isString(item.sha256) &&
+    isNumber(item.offset_ms) && item.offset_ms >= 0 && isNumber(item.size_bytes)
+      ? [{ index: item.index, sha256: item.sha256, offsetMs: item.offset_ms, sizeBytes: item.size_bytes }]
+      : [],
+  );
+  return frames.length > 0 ? frames.sort((a, b) => a.index - b.index) : undefined;
+}
+
 export function parseClaim(input: unknown): Claim {
   const raw = record(input, "claim");
   const signals = record(raw.signals, "signals");
@@ -243,6 +271,7 @@ export function parseClaim(input: unknown): Claim {
     tampered: field(raw, "tampered", isBoolean, "a boolean"),
     attestationTrust: oneOf(ATTESTATION_TRUSTS)(raw.attestation_trust) ? raw.attestation_trust : undefined,
     integrity: parseIntegrity(raw.integrity),
+    evidenceFrames: parseEvidenceFrames(raw.evidence_frames),
   };
 }
 

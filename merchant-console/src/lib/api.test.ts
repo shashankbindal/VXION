@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, claimImageUrl, fetchClaims, parseClaim, tamperClaim } from "./api";
+import { ApiError, claimFrameUrl, claimImageUrl, fetchClaims, parseClaim, tamperClaim } from "./api";
 
 const wire = {
   id: "7d4f0c1e-0000-4000-8000-000000000001",
@@ -37,6 +37,28 @@ function mockFetch(response: Partial<Response> | Error) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("evidence frames", () => {
+  const frame = (index: number, offset_ms: number) => ({ index, url: `/x/${index}`, sha256: "ab".repeat(32), offset_ms, size_bytes: 1000 });
+
+  it("is absent for claims without frames", () => {
+    expect(parseClaim(wire).evidenceFrames).toBeUndefined();
+    expect(parseClaim({ ...wire, evidence_frames: null }).evidenceFrames).toBeUndefined();
+    expect(parseClaim({ ...wire, evidence_frames: [] }).evidenceFrames).toBeUndefined();
+  });
+
+  it("maps frames in index order and drops malformed entries instead of failing the claim", () => {
+    const claim = parseClaim({ ...wire, evidence_frames: [frame(2, 1800), { index: "x" }, frame(1, 900), { ...frame(3, -5) }] });
+    expect(claim.evidenceFrames).toEqual([
+      { index: 1, sha256: "ab".repeat(32), offsetMs: 900, sizeBytes: 1000 },
+      { index: 2, sha256: "ab".repeat(32), offsetMs: 1800, sizeBytes: 1000 },
+    ]);
+  });
+
+  it("builds the frame URL from the submission id", () => {
+    expect(claimFrameUrl("a/b", 2)).toMatch(/\/api\/v1\/claims\/a%2Fb\/frames\/2$/);
+  });
+});
 
 describe("parseClaim", () => {
   it("maps the wire format to the client model", () => {

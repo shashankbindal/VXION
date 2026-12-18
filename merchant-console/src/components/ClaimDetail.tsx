@@ -5,7 +5,9 @@ import { type Claim, claimImageUrl } from "@/lib/api";
 import { downloadEvidence } from "@/lib/evidence";
 import { attestationTrustCopy, checkLabel, reasonText, verdictCopy, verification } from "@/lib/verdict";
 import { Chip } from "./Chip";
+import { FrameGallery } from "./FrameGallery";
 import { Gauge } from "./Gauge";
+import { ReferenceCompare } from "./ReferenceCompare";
 import { Timeline } from "./Timeline";
 
 /** The movement numbers a reviewer compares; each has a one-line meaning because the raw field names are not self-explanatory. */
@@ -151,6 +153,9 @@ export function ClaimDetail({ claim, tamperAvailable, tamperError, tamperBusy, o
           )}
         </section>
       </div>
+
+      <FrameGallery key={`frames-${claim.id}`} claim={claim} />
+      <ReferenceCompare key={`compare-${claim.id}`} claim={claim} />
 
       {diagnostics && (
         <section aria-labelledby="capture-diagnostics-title">
