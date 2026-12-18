@@ -2,10 +2,14 @@
 <resources>
     <string name="app_name">VIXION</string>
 
-    <string name="coaching_good">Keep the item in the box and the phone facing straight.</string>
-    <string name="coaching_dont_tilt">Slide sideways — don’t tilt</string>
-    <string name="coaching_move_slower">Move slower</string>
+    <string name="coaching_good">Keep the item inside the box and the phone facing straight ahead.</string>
+    <string name="coaching_dont_tilt">Slide sideways without tilting or turning the phone.</string>
+    <string name="coaching_move_slower">Too fast. Move slower.</string>
+    <string name="coaching_too_dark">Too dark. Move to a brighter spot or turn on a light.</string>
     <string name="coaching_blurry">Image is blurry. Hold steady and add light.</string>
+    <string name="coaching_keep_in_box">Keep the item inside the box. Its details are dropping out of view.</string>
+    <string name="coaching_start_sliding">Start sliding the whole phone sideways now.</string>
+    <string name="coaching_slide_further">Keep sliding a little farther to the side at a steady pace.</string>
 
     <string name="action_start_sweep">Start sweep</string>
     <string name="action_finish_sweep">Finish sweep</string>
@@ -30,7 +34,7 @@
     <string name="submit_claim_mismatch">Warning: verifier recorded claim %1$s but this sweep was sent as %2$s</string>
     <string name="label_order_value">Order value (INR)</string>
     <string name="label_base_url">Verifier base URL</string>
-    <string name="hint_place_item">Center a well-lit, textured item and tap Start sweep. Hold still until prompted, then slide slowly sideways as the movement ring fills. Keep the phone facing the same direction. The sweep ends automatically at the target or after %1$.0f s.</string>
+    <string name="hint_place_item">Put the item inside the box in good light, with its detailed side facing you. Tap Start sweep and hold still until prompted. Then slide the whole phone slowly sideways, facing the item, until the ring fills. The sweep ends by itself, or after %1$.0f s.</string>
     <string name="stage_finding_keyframe">Hold still…</string>
     <string name="stage_waiting_for_motion">Now slide slowly sideways</string>
     <string name="stage_sweeping">Keep sliding slowly</string>
@@ -46,9 +50,10 @@
     <string name="model_missing">Depth model not found. Run \"gradlew downloadDepthModel\" and rebuild. Standard review still works.</string>
     <string name="model_failed">Depth model failed to load: %1$s</string>
 
-    <string name="failure_no_keyframe">Could not find a steady, sharp starting frame. Try again with more light. Measured: %1$s</string>
-    <string name="failure_lost_item_tracking">Too few details stayed in view. Start with the item centered and textured details visible throughout the box. Use a short sideways slide. Measured: %1$s</string>
-    <string name="failure_no_motion">No sideways movement was seen after the start frame. Tap Start, then slide the phone sideways. Measured: %1$s</string>
+    <string name="failure_no_keyframe">Could not get a sharp, steady starting image. Find more light, hold the phone still for a moment and try again.</string>
+    <string name="failure_lost_item_tracking">The item’s details dropped out of view. Keep the item centered in the box with its detailed side facing you, slide steadily and try again.</string>
+    <string name="failure_no_motion">No sideways movement was seen. Tap Start sweep, hold still until prompted, then slide the whole phone sideways.</string>
+    <string name="notice_measured">Measured: %1$s</string>
     <string name="failure_gyro">This phone has no usable gyroscope, so the motion sweep cannot run.</string>
     <string name="failure_camera">Camera is not ready yet.</string>
     <string name="failure_camera_bind">Camera could not start: %1$s</string>
@@ -68,14 +73,16 @@
 
     <string name="reason_few_keypoints">Too few trackable details in the box. Use a textured, well-lit item.</string>
     <string name="reason_coverage">Details were not spread across the box.</string>
-    <string name="reason_translation">Not enough sideways movement was detected.</string>
+    <string name="reason_translation">Not enough sideways movement was detected. Slide the whole phone sideways until the ring fills.</string>
     <string name="reason_gyro_sync">Camera and motion sensor clocks could not be aligned on this phone.</string>
     <string name="reason_homography_fit_failed">The app could not fit a motion model to the surviving tracks. Retry with the item well lit and in view.</string>
     <string name="reason_degenerate_homography">The motion fit was degenerate (implausible residual or no consistent fit), so it cannot count as 3-D evidence. Retry with a slower, steady sideways slide.</string>
-    <string name="reason_violations">Too much of the sweep was tilted or too fast.</string>
+    <string name="reason_violations">Too much of the sweep was tilted or too fast. Slide slowly without turning the phone.</string>
     <string name="reason_flat">The scene has almost no depth variation to check.</string>
     <string name="reason_degenerate">Depth comparison was not computable.</string>
     <string name="reason_uncertain">The measurements fall between the pass and suspect thresholds.</string>
+    <string name="reason_low_relief">The item showed very little depth for how far the phone moved, and this sweep was too short to tell a flat picture from a low-relief real item. Retry with a longer, steady slide until the ring fills.</string>
+    <string name="reason_depth_contradicts">The depth check did not agree with the motion measurement, so this capture is held for review instead of passing. Retry the sweep or route the claim to human review.</string>
 
     <string name="gates_title">Checks (measured vs. required)</string>
     <string name="gate_failed_line">Stopped at: %1$s — measured %2$s, required %3$s</string>
@@ -89,6 +96,9 @@
     <string name="gate_coverage">Quadrant coverage</string>
     <string name="gate_translation">Sideways translation</string>
     <string name="gate_violations">Tilt / too-fast frames</string>
+    <string name="gate_leakage">Flat item on a 3-D background (BACKGROUND_LEAKAGE)</string>
+    <string name="gate_relief">Sweep long enough for a suspicion (low relief)</string>
+    <string name="gate_depth_veto">Depth veto (can only downgrade a pass)</string>
     <string name="gate_homography">Homography fit</string>
     <string name="gate_homography_sanity">Homography sanity (DEGENERATE_HOMOGRAPHY)</string>
     <string name="gate_depth_variance">Depth variation (flat scene)</string>
@@ -108,7 +118,7 @@
     <string name="score_pos_low">in the suspect range</string>
     <string name="score_pos_between">between the thresholds (insufficient evidence)</string>
     <string name="score_not_scored">Not scored: the capture was stopped by an earlier check.</string>
-    <string name="score_mode_geometry">Geometry-only score (depth model not used). Thresholds are PRELIMINARY: 8 calibration clips, one replay screen, one phone.</string>
+    <string name="score_mode_geometry">Score from geometry alone (depth, when enabled, can only downgrade a pass). Thresholds are PRELIMINARY: 8 calibration clips, one replay screen, one phone.</string>
     <string name="score_mode_depth">Geometry plus depth score. Thresholds are PRELIMINARY: 8 calibration clips, one replay screen, one phone.</string>
     <string name="not_computed">not computed</string>
 
@@ -120,6 +130,7 @@
     <string name="debug_heatmap">Depth heatmap (blue far, red near)</string>
     <string name="debug_stats">Latency %1$d ms (depth %2$s ms) | %3$d frames at %4$.1f fps\nBorder residual %5$s px | lateral parallax %6$.1f px | quadrants %7$d\nJava heap %8$d MB | native heap %9$d MB</string>
 
+    <string name="tagline">The reviewer decides.</string>
     <string name="credits_title">Credits and licenses</string>
     <string name="credits_opencv">OpenCV — Apache License 2.0</string>
     <string name="credits_onnx">ONNX Runtime — MIT License</string>

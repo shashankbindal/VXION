@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,9 +40,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -67,8 +70,9 @@ fun CaptureScreen(viewModel: VixionViewModel) {
 
     if (!granted) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
+            Wordmark(Modifier.padding(bottom = 16.dp))
             Text(stringResource(R.string.permission_needed), style = MaterialTheme.typography.bodyLarge)
-            Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }, Modifier.padding(top = 16.dp)) {
+            Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }, Modifier.padding(top = 16.dp), shape = MaterialTheme.shapes.small) {
                 Text(stringResource(R.string.action_grant))
             }
         }
@@ -82,29 +86,37 @@ fun CaptureScreen(viewModel: VixionViewModel) {
     val busy = state.phase != Phase.IDLE
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Wordmark()
         CameraWithRoi(viewModel)
 
         if (state.phase == Phase.SWEEPING) {
             SweepProgress(sweep)
-            Text(stringResource(coaching.messageRes()), style = MaterialTheme.typography.titleMedium, color = coaching.color())
+            // A polite live region: a screen reader announces each new hint without the user having to look at the screen.
+            Text(
+                stringResource(coaching.messageRes()),
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.titleMedium,
+                color = coaching.color(),
+            )
         } else {
             Text(stringResource(R.string.hint_place_item, viewModel.maxSweepDurationMs / 1000.0), style = MaterialTheme.typography.bodyMedium)
         }
         state.notice?.let { notice ->
             Text(stringResource(notice.resId, *listOfNotNull(notice.arg).toTypedArray()), color = MaterialTheme.colorScheme.error)
+            notice.measured?.takeIf { state.developerMode }?.let { Text(stringResource(R.string.notice_measured, it), style = MaterialTheme.typography.bodySmall) }
         }
         DepthStatusLine(depthStatus)
 
         if (state.phase == Phase.SWEEPING) {
-            Button(onClick = viewModel::finishSweep, enabled = sweep.canFinish, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = viewModel::finishSweep, enabled = sweep.canFinish, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small) {
                 Text(stringResource(R.string.action_finish_sweep))
             }
         } else {
-            Button(onClick = viewModel::startSweep, enabled = !busy && depthStatus.allowsSweep, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = viewModel::startSweep, enabled = !busy && depthStatus.allowsSweep, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small) {
                 Text(stringResource(if (busy) R.string.action_analyzing else R.string.action_start_sweep))
             }
         }
-        TextButton(onClick = viewModel::useAccessibleFallback, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = viewModel::useAccessibleFallback, enabled = !busy, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small) {
             Text(stringResource(R.string.action_fallback))
         }
 
@@ -115,8 +127,8 @@ fun CaptureScreen(viewModel: VixionViewModel) {
         if (!state.developerMode || state.claimIdOverride.isBlank()) {
             Text(stringResource(R.string.label_claim_id_auto), style = MaterialTheme.typography.bodySmall)
         }
-        OutlinedTextField(state.orderValue, viewModel::setOrderValue, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.label_order_value)) }, singleLine = true)
-        OutlinedTextField(state.baseUrl, viewModel::setBaseUrl, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.label_base_url)) }, singleLine = true)
+        OutlinedTextField(state.orderValue, viewModel::setOrderValue, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.label_order_value)) }, singleLine = true, colors = vixionFieldColors())
+        OutlinedTextField(state.baseUrl, viewModel::setBaseUrl, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.label_base_url)) }, singleLine = true, colors = vixionFieldColors())
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.label_developer_mode), Modifier.weight(1f))
             Switch(checked = state.developerMode, onCheckedChange = viewModel::setDeveloperMode)
@@ -129,11 +141,13 @@ fun CaptureScreen(viewModel: VixionViewModel) {
                 label = { Text(stringResource(R.string.label_claim_id_override)) },
                 singleLine = true,
                 enabled = !busy,
+                colors = vixionFieldColors(),
             )
             CaptureLabelPicker(state.captureLabel, viewModel.labelsAvailable, enabled = !busy, onSelect = viewModel::setCaptureLabel)
-            Button(onClick = viewModel::openRecorder, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_open_recorder)) }
+            Button(onClick = viewModel::openRecorder, enabled = !busy, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.action_open_recorder)) }
         }
-        TextButton(onClick = viewModel::openCredits) { Text(stringResource(R.string.action_credits)) }
+        TextButton(onClick = viewModel::openCredits, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.action_credits)) }
+        Tagline(Modifier.padding(bottom = 8.dp))
     }
 }
 
@@ -177,16 +191,23 @@ private fun CameraWithRoi(viewModel: VixionViewModel) {
     Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f), contentAlignment = Alignment.Center) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
         if (!streaming) {
-            Text(stringResource(R.string.camera_starting), color = Color.White, style = MaterialTheme.typography.bodySmall)
+            // Over the camera surface: ink scrim with ivory text, a pair that holds on any preview.
+            Text(
+                stringResource(R.string.camera_starting),
+                Modifier.background(MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.8f), MaterialTheme.shapes.small).padding(horizontal = 10.dp, vertical = 4.dp),
+                color = MaterialTheme.colorScheme.inverseOnSurface,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
+        val roiColor = MaterialTheme.colorScheme.tertiary
+        val haloColor = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.7f)
         Canvas(Modifier.fillMaxSize()) {
             val fraction = viewModel.roiFraction.toFloat()
-            drawRect(
-                color = Color(0xFF4FD1C5),
-                topLeft = Offset(size.width * (1 - fraction) / 2, size.height * (1 - fraction) / 2),
-                size = Size(size.width * fraction, size.height * fraction),
-                style = Stroke(width = 3.dp.toPx()),
-            )
+            val topLeft = Offset(size.width * (1 - fraction) / 2, size.height * (1 - fraction) / 2)
+            val box = Size(size.width * fraction, size.height * fraction)
+            // Dark halo under the teal line keeps the box visible over bright and dark scenes alike.
+            drawRect(color = haloColor, topLeft = topLeft, size = box, style = Stroke(width = 6.dp.toPx()))
+            drawRect(color = roiColor, topLeft = topLeft, size = box, style = Stroke(width = 3.dp.toPx()))
         }
     }
 }
@@ -197,10 +218,10 @@ private fun SweepProgress(sweep: SweepStatus) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(56.dp)) {
             if (sweep.stage == SweepStage.SWEEPING) {
-                CircularProgressIndicator(progress = { sweep.progress }, modifier = Modifier.fillMaxSize(), strokeWidth = 6.dp)
+                CircularProgressIndicator(progress = { sweep.progress }, modifier = Modifier.fillMaxSize(), strokeWidth = 6.dp, color = MaterialTheme.colorScheme.secondary, trackColor = MaterialTheme.colorScheme.outlineVariant)
                 Text("%.1f".format(sweep.remainingMs / 1000.0), style = MaterialTheme.typography.labelLarge)
             } else {
-                CircularProgressIndicator(modifier = Modifier.fillMaxSize(), strokeWidth = 6.dp)
+                CircularProgressIndicator(modifier = Modifier.fillMaxSize(), strokeWidth = 6.dp, color = MaterialTheme.colorScheme.secondary, trackColor = MaterialTheme.colorScheme.outlineVariant)
             }
         }
         Text(
@@ -236,7 +257,13 @@ private fun Coaching.messageRes() = when (this) {
     Coaching.GOOD -> R.string.coaching_good
     Coaching.DONT_TILT -> R.string.coaching_dont_tilt
     Coaching.MOVE_SLOWER -> R.string.coaching_move_slower
+    Coaching.TOO_DARK -> R.string.coaching_too_dark
     Coaching.TOO_BLURRY -> R.string.coaching_blurry
+    Coaching.KEEP_ITEM_IN_BOX -> R.string.coaching_keep_in_box
+    Coaching.START_SLIDING -> R.string.coaching_start_sliding
+    Coaching.SLIDE_FURTHER -> R.string.coaching_slide_further
 }
 
-private fun Coaching.color() = if (this == Coaching.GOOD) Color(0xFF4FD1C5) else Color(0xFFFFB74D)
+/** Teal-family when good, terra-family (caution) otherwise; the hint text itself always carries the meaning. */
+@Composable
+private fun Coaching.color() = if (this == Coaching.GOOD) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error

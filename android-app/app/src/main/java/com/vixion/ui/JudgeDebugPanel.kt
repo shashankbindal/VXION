@@ -14,7 +14,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -29,6 +28,8 @@ fun JudgeDebugPanel(debug: DebugArtifacts) {
     val keyframe = remember(debug) { debug.keyframe.asImageBitmap() }
     val stats = debug.stats
     val missing = stringResource(R.string.not_computed)
+    val roiColor = MaterialTheme.colorScheme.tertiary
+    val flowColor = MaterialTheme.colorScheme.error
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.label_judge_debug), style = MaterialTheme.typography.titleMedium)
@@ -39,13 +40,13 @@ fun JudgeDebugPanel(debug: DebugArtifacts) {
                 val sx = size.width / debug.keyframe.width
                 val sy = size.height / debug.keyframe.height
                 drawRect(
-                    Color(0xFF4FD1C5),
+                    roiColor,
                     Offset(debug.roi.left * sx, debug.roi.top * sy),
                     Size(debug.roi.width * sx, debug.roi.height * sy),
                     style = Stroke(2.dp.toPx()),
                 )
                 debug.flow.forEach { v ->
-                    drawLine(Color(0xFFFFEB3B), Offset(v.x0 * sx, v.y0 * sy), Offset((v.x0 + v.dx) * sx, (v.y0 + v.dy) * sy), strokeWidth = 1.5.dp.toPx())
+                    drawLine(flowColor, Offset(v.x0 * sx, v.y0 * sy), Offset((v.x0 + v.dx) * sx, (v.y0 + v.dy) * sy), strokeWidth = 1.5.dp.toPx())
                 }
             }
         }

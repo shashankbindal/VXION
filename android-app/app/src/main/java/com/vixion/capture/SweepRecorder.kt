@@ -184,9 +184,10 @@ class SweepRecorder(
 
                 val angularSpeed = angularSpeed(timestampNs)
                 val blur = laplacianVariance(activeRoi)
+                val luma = meanLuma(activeRoi)
 
                 if (sweepStartNs == 0L) {
-                    val coaching = CoachingGate.evaluate(GateInput(angularSpeed, null, blur), config)
+                    val coaching = CoachingGate.evaluate(GateInput(angularSpeed, null, blur, luma), config)
                     _coaching.value = coaching
                     if (previousFrameNs != 0L) lastAngularSpeed = angularSpeed
                     bestBlur = maxOf(bestBlur, blur)
@@ -209,11 +210,20 @@ class SweepRecorder(
                     val flow = activeTracker.track(gray, timestampNs)
                     val counts = activeTracker.roiQuadrantCounts()
                     if (!trackingViable(counts)) return finish(trackingFailure(counts))
-                    val coaching = CoachingGate.evaluate(GateInput(angularSpeed, flow?.div(activeRoi.width), blur), config)
+                    val displacement = activeTracker.horizontalRoiDisplacementPx(compensateRotation = true)
+                    val targetPx = config.slideTargetFrac * AnalysisFrame.WIDTH_PX
+                    val progress = if (displacement.isFinite()) (displacement / targetPx).coerceIn(0.0, 1.0) else 0.0
+                    val sliding = motionStartNs != 0L
+                    val pace = SlidePace(
+                        if (sliding) SweepStage.SWEEPING else SweepStage.WAITING_FOR_MOTION,
+                        (timestampNs - if (sliding) motionStartNs else sweepStartNs) / NS_PER_MS,
+                        progress,
+                    )
+                    val trackMargin = counts.sum().toDouble() / fusionConfig.minRoiKeypoints
+                    val coaching = CoachingGate.evaluate(GateInput(angularSpeed, flow?.div(activeRoi.width), blur, luma, trackMargin, pace), config)
                     _coaching.value = coaching
                     frames++
                     if (motionStartNs == 0L) {
-                        val displacement = activeTracker.horizontalRoiDisplacementPx(compensateRotation = true)
                         if (displacement >= config.motionStartFrac * AnalysisFrame.WIDTH_PX) {
                             motionStartNs = timestampNs
                             Log.d(TAG, "motion start after %d ms hold (%.1f px)".format(java.util.Locale.US, (timestampNs - sweepStartNs) / NS_PER_MS, displacement))
@@ -236,8 +246,6 @@ class SweepRecorder(
                         if (CoachingGate.countsAsViolation(coaching)) violations++
                         val elapsedMs = (timestampNs - motionStartNs) / NS_PER_MS
                         val manual = finishRequested.get()
-                        val displacement = activeTracker.horizontalRoiDisplacementPx(compensateRotation = true)
-                        val targetPx = config.slideTargetFrac * AnalysisFrame.WIDTH_PX
                         val targetReached = displacement >= targetPx
                         if (config.shouldFinishSlide(elapsedMs, manual, targetReached)) {
                             val end = when {
@@ -253,9 +261,9 @@ class SweepRecorder(
                         } else {
                             _status.value = SweepStatus(
                                 SweepStage.SWEEPING,
-                                if (displacement.isFinite()) (displacement / targetPx).toFloat().coerceIn(0f, 1f) else 0f,
+                                progress.toFloat(),
                                 config.maxSweepDurationMs - elapsedMs,
-                                config.canFinishSlide(elapsedMs),
+                                config.canFinishSlide(elapsedMs, progress),
                                 counts.sum(),
                             )
                         }
@@ -338,6 +346,13 @@ class SweepRecorder(
             if (previousFrameNs == 0L) return 0.0
             val dt = (timestampNs - previousFrameNs) * 1e-9
             return if (dt <= 0) 0.0 else GyroMath.angle(gyroBuffer.rotationBetween(previousFrameNs, timestampNs)) / dt
+        }
+
+        private fun meanLuma(activeRoi: Roi): Double {
+            val region = gray.submat(activeRoi.top, activeRoi.bottom, activeRoi.left, activeRoi.right)
+            val mean = org.opencv.core.Core.mean(region).`val`[0]
+            region.release()
+            return mean
         }
 
         private fun laplacianVariance(activeRoi: Roi): Double {

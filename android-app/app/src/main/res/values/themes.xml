@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launch window only (Compose cannot paint before it starts): Threadline ivory so there is no dark flash. -->
+    <style name="Theme.Vixion" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">#F8F6EF</item>
+    </style>
+</resources>

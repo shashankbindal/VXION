@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vixion.R
 import com.vixion.ui.compatiblePreviewView
+import com.vixion.ui.vixionFieldColors
 
 /** Developer-only calibration recorder: video + gyro CSV + manifest rows for the Python feasibility spike. */
 @Composable
@@ -64,21 +65,21 @@ fun RecorderScreen(onBack: () -> Unit, viewModel: RecorderViewModel = viewModel(
             FilterChip(state.split == ClipSplit.CALIBRATION, { viewModel.setSplit(ClipSplit.CALIBRATION) }, { Text(stringResource(R.string.rec_split_calibration)) })
             FilterChip(state.split == ClipSplit.TEST, { viewModel.setSplit(ClipSplit.TEST) }, { Text(stringResource(R.string.rec_split_test)) })
         }
-        OutlinedTextField(state.scene, viewModel::setScene, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.rec_scene)) }, singleLine = true)
-        OutlinedTextField(state.device, viewModel::setDevice, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.rec_device)) }, singleLine = true)
+        OutlinedTextField(state.scene, viewModel::setScene, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.rec_scene)) }, singleLine = true, colors = vixionFieldColors())
+        OutlinedTextField(state.device, viewModel::setDevice, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.rec_device)) }, singleLine = true, colors = vixionFieldColors())
 
-        Button(onClick = viewModel::recordDataset, enabled = !state.recording, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = viewModel::recordDataset, enabled = !state.recording, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small) {
             Text(if (state.recording) stringResource(R.string.rec_recording, state.elapsedS) else stringResource(R.string.rec_record, viewModel.maxDurationS))
         }
         if (state.recording) {
             val canStop = state.elapsedS >= viewModel.minDurationS
-            OutlinedButton(onClick = viewModel::stop, enabled = canStop, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = viewModel::stop, enabled = canStop, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small) {
                 Text(if (canStop) stringResource(R.string.rec_stop) else stringResource(R.string.rec_stop_wait, viewModel.minDurationS))
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = { viewModel.recordSanity(SanityKind.ROTATION_ONLY) }, enabled = !state.recording, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.rec_sanity_rotation)) }
-            OutlinedButton(onClick = { viewModel.recordSanity(SanityKind.STATIC) }, enabled = !state.recording, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.rec_sanity_static)) }
+            OutlinedButton(onClick = { viewModel.recordSanity(SanityKind.ROTATION_ONLY) }, enabled = !state.recording, modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.rec_sanity_rotation)) }
+            OutlinedButton(onClick = { viewModel.recordSanity(SanityKind.STATIC) }, enabled = !state.recording, modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.rec_sanity_static)) }
         }
         Text(stringResource(R.string.rec_sanity_note), style = MaterialTheme.typography.bodySmall)
         state.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }

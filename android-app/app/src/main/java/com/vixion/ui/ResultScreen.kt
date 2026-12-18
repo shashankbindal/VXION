@@ -1,6 +1,17 @@
 package com.vixion.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.semantics
+import com.vixion.fusion.Verdict
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,32 +49,29 @@ fun ResultScreen(viewModel: VixionViewModel) {
     val text = result.assessment.verdict.text()
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Wordmark()
         state.attempt?.let { attempt ->
             Text(stringResource(R.string.result_claim_id, attempt.claimId), style = MaterialTheme.typography.titleMedium)
             // The developer ground-truth label is shown only in developer mode.
             attempt.captureLabel?.takeIf { state.developerMode }?.let { Text(stringResource(R.string.result_claim_label, it.wireName), style = MaterialTheme.typography.labelMedium) }
         }
-        Text(stringResource(text.title), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-        Text(stringResource(text.detail), style = MaterialTheme.typography.bodyLarge)
+        VerdictBanner(result.assessment.verdict, text)
         Text(stringResource(R.string.result_on_device), style = MaterialTheme.typography.bodySmall)
         result.assessment.insufficientReason?.let { Text(stringResource(it.textRes()), style = MaterialTheme.typography.bodyMedium) }
         GateFailure(result)
         ScoreBandView(result, state.developerMode)
 
-        HorizontalDivider()
         GateTable(result)
-        HorizontalDivider()
         SignalTable(result.signals)
 
         result.debug?.takeIf { state.debugEnabled }?.let {
-            HorizontalDivider()
-            JudgeDebugPanel(it)
+            VixionCard(Modifier.fillMaxWidth()) { JudgeDebugPanel(it) }
         }
 
         HorizontalDivider()
         val sent = (state.submit as? SubmitState.Done)?.httpStatus in 200..299
         // One submission per sweep: a second one would reuse this sweep's claim id. Start a new capture instead.
-        Button(onClick = viewModel::submit, enabled = state.submit != SubmitState.InFlight && !sent, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = viewModel::submit, enabled = state.submit != SubmitState.InFlight && !sent, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small) {
             Text(stringResource(R.string.action_submit))
         }
         when (val submit = state.submit) {
@@ -85,8 +93,9 @@ fun ResultScreen(viewModel: VixionViewModel) {
             }
             is SubmitState.Failed -> Text(stringResource(R.string.submit_failed, submit.message), color = MaterialTheme.colorScheme.error)
         }
-        OutlinedButton(onClick = viewModel::newCapture, enabled = state.submit != SubmitState.InFlight, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_new_capture)) }
-        TextButton(onClick = viewModel::openCredits) { Text(stringResource(R.string.action_credits)) }
+        OutlinedButton(onClick = viewModel::newCapture, enabled = state.submit != SubmitState.InFlight, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) { Text(stringResource(R.string.action_new_capture)) }
+        TextButton(onClick = viewModel::openCredits, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.action_credits)) }
+        Tagline(Modifier.padding(bottom = 8.dp))
     }
 }
 
@@ -102,7 +111,7 @@ private fun ScoreBandView(result: AssessmentResult, developerMode: Boolean) {
     val primary = MaterialTheme.colorScheme.primary
     val outline = MaterialTheme.colorScheme.outline
     val marker = MaterialTheme.colorScheme.error
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    VixionCard(Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.score_title), style = MaterialTheme.typography.titleMedium)
         if (score == null) {
             Text(stringResource(R.string.score_not_scored), style = MaterialTheme.typography.bodyMedium)
@@ -127,9 +136,63 @@ private fun ScoreBandView(result: AssessmentResult, developerMode: Boolean) {
             }
         }
         Text(
-            stringResource(if (band.useDepth) R.string.score_mode_depth else R.string.score_mode_geometry),
+            stringResource(if (band.fusesDepth) R.string.score_mode_depth else R.string.score_mode_geometry),
             style = MaterialTheme.typography.bodySmall,
         )
+    }
+}
+
+/**
+ * Verdict card. Colour family plus icon plus the verdict's own words (never colour alone): teal = capture checks
+ * passed, terra = recapture suspected, navy = insufficient evidence / standard review.
+ */
+@Composable
+private fun VerdictBanner(verdict: Verdict, text: VerdictText) {
+    val scheme = MaterialTheme.colorScheme
+    val (container, onContainer) = when (verdict) {
+        Verdict.CAPTURE_CHECKS_PASSED -> scheme.secondaryContainer to scheme.onSecondaryContainer
+        Verdict.RECAPTURE_SUSPECTED -> scheme.errorContainer to scheme.onErrorContainer
+        Verdict.INSUFFICIENT_EVIDENCE, Verdict.ACCESSIBLE_FALLBACK -> scheme.primaryContainer to scheme.onPrimaryContainer
+    }
+    Surface(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        shape = MaterialTheme.shapes.medium,
+        color = container,
+        contentColor = onContainer,
+        border = BorderStroke(1.dp, onContainer.copy(alpha = 0.4f)),
+    ) {
+        Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            VerdictIcon(verdict, onContainer)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(text.title), style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(text.detail), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+    }
+}
+
+/** Check mark / warning triangle / info circle, drawn so no icon dependency is needed. Decorative: the title says it. */
+@Composable
+private fun VerdictIcon(verdict: Verdict, tint: Color) {
+    Canvas(Modifier.size(24.dp)) {
+        val w = size.width
+        val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        when (verdict) {
+            Verdict.CAPTURE_CHECKS_PASSED -> {
+                drawCircle(tint, radius = w / 2 - 1.dp.toPx(), style = stroke)
+                drawPath(Path().apply { moveTo(w * 0.28f, w * 0.52f); lineTo(w * 0.44f, w * 0.68f); lineTo(w * 0.74f, w * 0.34f) }, tint, style = stroke)
+            }
+            Verdict.RECAPTURE_SUSPECTED -> {
+                drawPath(Path().apply { moveTo(w / 2, w * 0.1f); lineTo(w * 0.94f, w * 0.88f); lineTo(w * 0.06f, w * 0.88f); close() }, tint, style = stroke)
+                drawLine(tint, Offset(w / 2, w * 0.38f), Offset(w / 2, w * 0.60f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawCircle(tint, radius = 1.2.dp.toPx(), center = Offset(w / 2, w * 0.74f))
+            }
+            Verdict.INSUFFICIENT_EVIDENCE, Verdict.ACCESSIBLE_FALLBACK -> {
+                drawCircle(tint, radius = w / 2 - 1.dp.toPx(), style = stroke)
+                drawLine(tint, Offset(w / 2, w * 0.46f), Offset(w / 2, w * 0.72f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawCircle(tint, radius = 1.2.dp.toPx(), center = Offset(w / 2, w * 0.30f))
+            }
+        }
     }
 }
 
@@ -148,7 +211,7 @@ private fun GateFailure(result: AssessmentResult) {
 @Composable
 private fun GateTable(result: AssessmentResult) {
     if (result.gates.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    VixionCard(Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.gates_title), style = MaterialTheme.typography.titleMedium)
         result.timing?.let { t ->
             Text(
@@ -167,8 +230,8 @@ private fun GateRow(check: GateCheck) {
         false -> stringResource(R.string.gate_fail)
         null -> stringResource(R.string.gate_skipped)
     }
-    val color = if (check.passed == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onBackground
-    Column {
+    val color = if (check.passed == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    Column(Modifier.padding(top = 4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(stringResource(check.id.labelRes()), style = MaterialTheme.typography.bodyMedium, color = color)
             Text(status, style = MaterialTheme.typography.bodyMedium, color = color)
@@ -183,18 +246,21 @@ private fun GateId.labelRes() = when (this) {
     GateId.QUADRANT_COVERAGE -> R.string.gate_coverage
     GateId.TRANSLATION -> R.string.gate_translation
     GateId.GATE_VIOLATIONS -> R.string.gate_violations
+    GateId.BACKGROUND_LEAKAGE -> R.string.gate_leakage
     GateId.HOMOGRAPHY -> R.string.gate_homography
     GateId.HOMOGRAPHY_SANITY -> R.string.gate_homography_sanity
     GateId.DEPTH_VARIANCE -> R.string.gate_depth_variance
     GateId.DEPTH_CORRELATION -> R.string.gate_correlation
+    GateId.RELIEF_EVIDENCE -> R.string.gate_relief
     GateId.FUSED_SCORE -> R.string.gate_score
+    GateId.DEPTH_VETO -> R.string.gate_depth_veto
 }
 
 @Composable
 private fun SignalTable(signals: Signals) {
     val missing = stringResource(R.string.not_computed)
     fun fmt(value: Double?) = value?.let { "%.4f".format(it) } ?: missing
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    VixionCard(Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.signals_title), style = MaterialTheme.typography.titleMedium)
         SignalRow(R.string.signal_rho, fmt(signals.spearmanRho))
         SignalRow(R.string.signal_residual, fmt(signals.roiHomographyResidual))

@@ -28,12 +28,17 @@ android {
             //   gradlew assembleDebug -PvixionVerifierUrl=http://<laptop-ip>:8011   (scripts/serve-lan.ps1 prints it)
             val verifierUrl = providers.gradleProperty("vixionVerifierUrl").getOrElse("http://10.165.159.142:8011")
             buildConfigField("String", "DEFAULT_BASE_URL", "\"$verifierUrl\"")
+            // Depth veto preset, on by default (needs the ONNX model: gradlew downloadDepthModel). Geometry-only build:
+            //   gradlew assembleDebug -PvixionDepthVeto=false
+            val depthVeto = providers.gradleProperty("vixionDepthVeto").getOrElse("true").toBoolean()
+            buildConfigField("boolean", "DEPTH_VETO", depthVeto.toString())
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             manifestPlaceholders["cleartextTraffic"] = "false"
             buildConfigField("String", "DEFAULT_BASE_URL", "\"\"") // release has no built-in verifier: it must be configured
+            buildConfigField("boolean", "DEPTH_VETO", "false")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

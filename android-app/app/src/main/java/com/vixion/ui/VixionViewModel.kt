@@ -112,7 +112,7 @@ class VixionViewModel(application: Application) : AndroidViewModel(application) 
                 SweepOutcome.Failed(SweepFailure.ANALYSIS_FAILED, e.message ?: e.javaClass.simpleName)
             }
             when (outcome) {
-                is SweepOutcome.Failed -> update { copy(phase = Phase.IDLE, notice = Notice(outcome.reason.messageRes(), outcome.detail)) }
+                is SweepOutcome.Failed -> update { copy(phase = Phase.IDLE, notice = outcome.toNotice()) }
                 is SweepOutcome.Completed -> analyze(outcome)
             }
         }
@@ -219,6 +219,10 @@ class VixionViewModel(application: Application) : AndroidViewModel(application) 
     private fun notify(notice: Notice) = update { copy(notice = notice) }
 
     private fun update(change: UiState.() -> UiState) = _state.update(change)
+
+    /** Only an unexpected analysis error carries its text as the message; the other failures keep their numbers for developer mode. */
+    private fun SweepOutcome.Failed.toNotice() =
+        if (reason == SweepFailure.ANALYSIS_FAILED) Notice(R.string.failure_generic, detail) else Notice(reason.messageRes(), measured = detail)
 
     private fun SweepFailure.messageRes() = when (this) {
         SweepFailure.NO_STEADY_KEYFRAME -> R.string.failure_no_keyframe

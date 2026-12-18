@@ -33,6 +33,22 @@ class FusionCalibrationTest {
         assertEquals(d(p, "r_sat"), c.residualSaturationPx, 0.0)
         assertEquals(d(p, "tau_low"), c.tauLow, 0.0)
         assertEquals(d(p, "tau_high"), c.tauHigh, 0.0)
+        assertEquals(d(p, "min_relief_ratio"), c.minReliefRatio, 0.0)
+        assertNull(c.depthVetoRho)
+    }
+
+    @Test fun depthVetoPresetEqualsTheContractAndKeepsTheGeometryScore() {
+        val p = presets.getValue("geometry_depth_veto").jsonObject
+        val c = FusionConfig.WITH_DEPTH_VETO
+        assertEquals(p.getValue("use_depth").jsonPrimitive.boolean, c.useDepth)
+        assertEquals(d(p, "w1"), c.wDepth, 0.0)
+        assertEquals(d(p, "r_sat"), c.residualSaturationPx, 0.0)
+        assertEquals(d(p, "tau_low"), c.tauLow, 0.0)
+        assertEquals(d(p, "tau_high"), c.tauHigh, 0.0)
+        assertEquals(d(p, "min_relief_ratio"), c.minReliefRatio, 0.0)
+        assertEquals(d(p, "rho_veto"), c.depthVetoRho!!, 0.0)
+        val geometryOnly = presets.getValue("geometry_only").jsonObject
+        assertEquals(d(geometryOnly, "tau_low"), d(p, "tau_low"), 0.0) // the veto preset reuses the geometry operating point
     }
 
     @Test fun depthPresetEqualsTheGeometryDepthPreset() {
@@ -55,9 +71,8 @@ class FusionCalibrationTest {
     @Test fun geometryOnlyEngineNeedsNoDepthAndDoesNotRunDepthChecks() {
         val engine = FusionEngine(FusionConfig())
         val sane = HomographyStats(40, 60, 1.02, 0.97, 0.0, 2.0)
-        fun geo(r: Double) = GeometryEvidence(60, 4, 10, 20.0, 480, 640, r, 9.0, true, 0.0, roiHomography = sane, borderHomography = sane)
-        // A planar ROI inside a non-planar border is NOT flagged by the leakage shortcut when depth is off, and a flat
-        // (variance 0) depth map cannot cause a FLAT_SCENE abstention because no depth is supplied.
+        fun geo(r: Double) = GeometryEvidence(60, 4, 10, 60.0, 480, 640, r, null, true, 0.0, roiHomography = sane, borderHomography = sane)
+        // No depth is supplied: a flat depth map cannot cause a FLAT_SCENE abstention and no rho is reported.
         val low = engine.decide(geo(0.3), null)
         assertEquals(Verdict.RECAPTURE_SUSPECTED, low.verdict)
         assertEquals(0.3 / 4.0, low.score!!, 1e-12)

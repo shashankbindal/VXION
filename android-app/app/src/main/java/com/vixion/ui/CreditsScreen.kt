@@ -20,8 +20,10 @@ import com.vixion.R
 fun CreditsScreen(onBack: () -> Unit) {
     val entries = listOf(R.string.credits_opencv, R.string.credits_onnx, R.string.credits_depth, R.string.credits_camerax, R.string.credits_kotlin)
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Wordmark()
         Text(stringResource(R.string.credits_title), style = MaterialTheme.typography.headlineSmall)
         entries.forEach { Text(stringResource(it), style = MaterialTheme.typography.bodyLarge) }
-        TextButton(onClick = onBack) { Text(stringResource(R.string.action_back)) }
+        TextButton(onClick = onBack, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.action_back)) }
+        Tagline()
     }
 }

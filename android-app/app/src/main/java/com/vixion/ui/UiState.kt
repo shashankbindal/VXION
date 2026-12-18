@@ -12,8 +12,8 @@ enum class Screen { CAPTURE, RESULT, CREDITS, RECORDER }
 
 enum class Phase { IDLE, SWEEPING, ANALYZING }
 
-/** A user-facing message: a string resource plus an optional formatted argument. */
-data class Notice(@StringRes val resId: Int, val arg: String? = null)
+/** A user-facing message: a string resource plus an optional formatted argument and the measured values behind it (developer mode only). */
+data class Notice(@StringRes val resId: Int, val arg: String? = null, val measured: String? = null)
 
 sealed interface SubmitState {
     data object Idle : SubmitState
@@ -64,4 +64,6 @@ fun InsufficientReason.textRes() = when (this) {
     InsufficientReason.FLAT_SCENE -> R.string.reason_flat
     InsufficientReason.DEGENERATE_CORRELATION -> R.string.reason_degenerate
     InsufficientReason.SCORE_IN_UNCERTAIN_BAND -> R.string.reason_uncertain
+    InsufficientReason.LOW_RELIEF_EVIDENCE -> R.string.reason_low_relief
+    InsufficientReason.DEPTH_CONTRADICTS_GEOMETRY -> R.string.reason_depth_contradicts
 }
