@@ -1,0 +1,23 @@
+[project]
+name = "vixion-spike"
+version = "0.1.0"
+description = "VIXION Phase 0 feasibility spike: gyro-compensated flow + homography residual + Depth Anything V2 correlation"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.13",
+    "opencv-python>=4.10",
+    "onnxruntime>=1.20",
+    "matplotlib>=3.9",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.setuptools]
+packages = ["vixion_spike", "synth"]
+py-modules = ["extract_flow_depth", "evaluate_ablation", "fetch_model"]
