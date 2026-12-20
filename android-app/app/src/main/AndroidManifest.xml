@@ -11,7 +11,8 @@
     <application
         android:name=".VixionApp"
         android:allowBackup="false"
-        android:icon="@drawable/ic_launcher"
+        android:icon="@mipmap/ic_vixion"
+        android:roundIcon="@mipmap/ic_vixion"
         android:label="@string/app_name"
         android:theme="@style/Theme.Vixion"
         android:usesCleartextTraffic="${cleartextTraffic}">

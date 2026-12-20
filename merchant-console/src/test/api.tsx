@@ -17,6 +17,8 @@ interface Options {
   users?: unknown[];
   reviews?: unknown[];
   tamperStatus?: number;
+  /** What GET /api/v1/auth/demo returns; absent means the backend is not in demo mode (404). */
+  demo?: unknown;
   /** Overrides for specific "METHOD /path" keys; return a status and body. */
   routes?: Record<string, (body: unknown) => { status: number; body?: unknown }>;
 }
@@ -43,6 +45,7 @@ export function mockApi(claims: unknown, tamperStatus = 200, options: Omit<Optio
         const result = override(body);
         return respond(result.status, result.body);
       }
+      if (path === "/api/v1/auth/demo") return config.demo === undefined ? respond(404, { detail: "not found" }) : respond(200, config.demo);
       if (path === "/api/v1/auth/me") return config.me === null ? respond(401, { detail: "sign in required", reason: "NOT_AUTHENTICATED" }) : respond(200, config.me);
       if (path === "/api/v1/users") return respond(200, config.users);
       if (path.endsWith("/reviews")) return respond(200, config.reviews);

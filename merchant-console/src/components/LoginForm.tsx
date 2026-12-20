@@ -6,6 +6,7 @@ import { ApiError } from "@/lib/api";
 import { safeNext } from "@/lib/session";
 import { useAuth } from "./AuthProvider";
 import { BrandMark } from "./BrandMark";
+import { DemoAccount } from "./DemoAccount";
 
 export function LoginForm() {
   const router = useRouter();
@@ -90,6 +91,13 @@ export function LoginForm() {
         </button>
         <p className="muted">VIXION supports the reviewer. The reviewer decides.</p>
       </form>
+      <DemoAccount
+        onFill={(demoEmail, demoPassword) => {
+          setEmail(demoEmail);
+          setPassword(demoPassword);
+          setError(null);
+        }}
+      />
     </main>
   );
 }

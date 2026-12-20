@@ -213,6 +213,53 @@ describe("sign-in", () => {
   });
 });
 
+describe("demo account card", () => {
+  const demo = { email: "demo@vixion.local", password: "Demo-pass-123456", note: "Demo workspace for evaluation. This account can review claims but not manage users. Do not enter real customer data." };
+
+  it("shows the credentials, fills the form and copies each value with a spoken confirmation", async () => {
+    mockApi([], 200, { me: null, demo });
+    const user = userEvent.setup(); // installs a clipboard stub on navigator
+    const log = vi.spyOn(console, "log");
+    const error = vi.spyOn(console, "error");
+    render(<AuthProvider><LoginForm /></AuthProvider>);
+    expect(await screen.findByRole("heading", { name: "Demo account" })).toBeInTheDocument();
+    expect(screen.getByText(demo.email)).toBeInTheDocument();
+    expect(screen.getByText(demo.password)).toBeInTheDocument();
+    expect(screen.getByText(/can review claims but not manage users/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Fill the form" }));
+    expect(screen.getByLabelText("Email")).toHaveValue(demo.email);
+    expect(screen.getByLabelText("Password")).toHaveValue(demo.password);
+
+    await user.click(screen.getByRole("button", { name: "Copy password" }));
+    expect(await screen.findByText("Password copied to the clipboard.")).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe(demo.password);
+    await user.click(screen.getByRole("button", { name: "Copy email" }));
+    expect(await screen.findByText("Email copied to the clipboard.")).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe(demo.email);
+
+    for (const spy of [log, error]) expect(JSON.stringify(spy.mock.calls)).not.toContain(demo.password);
+    log.mockRestore();
+    error.mockRestore();
+  });
+
+  it("renders nothing and no error when the endpoint is a 404, malformed or unreachable", async () => {
+    mockApi([], 200, { me: null });
+    const { unmount } = render(<AuthProvider><LoginForm /></AuthProvider>);
+    await screen.findByLabelText("Email");
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith(expect.stringContaining("/auth/demo"), expect.anything()));
+    expect(screen.queryByText("Demo account")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    unmount();
+
+    mockApi([], 200, { me: null, demo: { email: "x" } });
+    render(<AuthProvider><LoginForm /></AuthProvider>);
+    await screen.findByLabelText("Email");
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith(expect.stringContaining("/auth/demo"), expect.anything()));
+    expect(screen.queryByText("Demo account")).not.toBeInTheDocument();
+  });
+});
+
 describe("app shell", () => {
   it("sends a visitor without a session to sign-in and remembers the page", async () => {
     setUrl("/claims?status=NEW");

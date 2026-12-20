@@ -28,6 +28,11 @@ Regenerate the contract snapshot: `curl localhost:8000/openapi.json | python -m 
    Optional `capture_label` (developer-mode ground truth from debug builds: `real`, `screen_replay`,
    `print_replay`, `flat_legit`, `unlabeled`): when the request carries it, the signed telemetry must carry the
    same value; when absent, the telemetry must not have the key. Normal-flow claims omit it entirely.
+   Optional `evidence_frames` (up to 3 extra JPEGs from the same sweep): the telemetry carries
+   `[{"sha256": "<lowercase hex of the JPEG>", "offset_ms": <int >= 0 after the keyframe>}, ...]` and the request
+   carries the same frames, in the same order, as `evidence_frames_jpeg_b64`. Absent on both sides for older claims
+   (their signed bytes are unchanged). Each frame must be a JPEG of at most 512 KiB (else 422). The app sends its 480x640
+   analysis frames, so they show less detail than a photo.
 2. `canonical(telemetry)` = `json.dumps(sort_keys, separators=(",",":"), ensure_ascii=False)` as UTF-8.
    Floats are written as Python `repr`, ints as Python `int` text; golden vectors both sides assert
    live in `../contracts/canonical_vectors.json` (Kotlin: `CanonicalJson`).
@@ -38,14 +43,72 @@ Regenerate the contract snapshot: `curl localhost:8000/openapi.json | python -m 
 
 ## API (`/api/v1`)
 
-| Endpoint | Purpose |
-| --- | --- |
-| `POST /challenge` | `{claim_id, order_value_inr}` -> `{claim_id, nonce, expires_at_utc}`. 32-byte hex nonce, 5 min TTL, bound to `claim_id`. |
-| `POST /verify` | Verify a submission; always returns a stored `ClaimRecord` (HTTP 200) unless the body is malformed (422). |
-| `GET /claims?limit=100` | List `ClaimRecord`s, newest first. |
-| `GET /claims/{id}` | One `ClaimRecord` (`id` is the submission id, not `claim_id`). |
-| `GET /claims/{id}/image` | Stored keyframe, `image/jpeg`. |
-| `POST /claims/{id}/tamper` | **DEMO ONLY**, mounted only when `VIXION_DEMO=1`. Flips one stored telemetry byte and re-verifies; the record then shows `signature_valid=false`. One use per claim (409 after). |
+Device routes (`/challenge`, `/verify`) are **unauthenticated by design**: the single-use nonce, the ECDSA signature and the
+attestation chain already protect them, and the phone has no merchant account. Every other route needs a signed-in user.
+There is **no per-merchant tenancy yet**: every signed-in user sees every claim.
+
+| Endpoint | Access | Purpose |
+| --- | --- | --- |
+| `POST /challenge` | device | `{claim_id, order_value_inr}` -> `{claim_id, nonce, expires_at_utc}`. 32-byte hex nonce, 5 min TTL, bound to `claim_id`. |
+| `POST /verify` | device | Verify a submission; always returns a stored `ClaimRecord` (HTTP 200) unless the body is malformed (422). |
+| `POST /auth/login` | public (CSRF header) | `{email, password}` -> `UserRecord`; sets the session cookie. Wrong email or password is always the same 401 `INVALID_CREDENTIALS`. |
+| `POST /auth/logout` | CSRF header | Deletes the session server-side and clears the cookie (204). |
+| `GET /auth/me` | any user | The signed-in `UserRecord`, or 401. |
+| `GET /users`, `POST /users` | admin | List users; create one (`{email, display_name, role: admin\|reviewer, password}`, password at least 10 characters). |
+| `PATCH /users/{id}` | admin | `{active?: bool, password?: str}`: deactivate/reactivate and/or reset the password; both end that user's sessions. You cannot deactivate yourself or the last active admin (409). |
+| `GET /claims?limit=100` | any user | List `ClaimRecord`s, newest first. |
+| `GET /claims/{id}` | any user | One `ClaimRecord` (`id` is the submission id, not `claim_id`). |
+| `GET /claims/{id}/image` | any user | Stored keyframe, `image/jpeg`. |
+| `GET /claims/{id}/frames/{n}` | any user | Extra evidence frame `n` (1 to 3), `image/jpeg`; 404 if absent. Only frames whose bytes matched the signed hashes are stored. |
+| `POST /claims/{id}/reviews` | any user | `{decision, note?}` with `decision` one of `PROCEED_ORDINARY_CHECKS`, `REQUEST_RETRY`, `STANDARD_REVIEW`, `ESCALATE` and `note` up to 500 characters. Appends to the audit trail (201). It never changes the verdict. |
+| `GET /claims/{id}/reviews` | any user | Audit trail, newest first, with reviewer name and time. |
+| `GET /auth/demo` | none, **DEMO ONLY** | Returns `{email, password, note}` of the demo reviewer so the console can show it on the sign-in page. 404 unless `VIXION_DEMO=1` and both `VIXION_DEMO_LOGIN_EMAIL` and `VIXION_DEMO_LOGIN_PASSWORD` are set. |
+| `POST /claims/{id}/tamper` | any signed-in user, **DEMO ONLY** | Mounted only when `VIXION_DEMO=1` (404 otherwise); in demo mode the demo reviewer can use it too. Flips one stored telemetry byte and re-verifies; the record then shows `signature_valid=false`. One use per claim (409 after). |
+
+### Sign-in and sessions
+
+- Passwords: `hashlib.scrypt` with a fresh 16-byte salt per user; the cost parameters are stored in the hash string
+  (`scrypt$n$r$p$salt$hash`), so the cost (`VIXION_SCRYPT_N`, default 32768) can be raised later. Minimum length 10. Comparison is constant time.
+- Session: a random opaque token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` when the request is https); only its SHA-256 is stored.
+  Lifetime 8 hours (`VIXION_SESSION_TTL_SECONDS`). Logout, deactivation and password reset delete the user's sessions.
+  No token is ever placed in a URL or in script-readable storage.
+- CSRF: every state-changing request (including login and logout) must send `X-Requested-With: vixion-console` and, when it has a body,
+  `Content-Type: application/json`; otherwise 403 `CSRF_REJECTED`. CORS allows credentials only for the origins in `VIXION_CORS_ORIGINS`.
+- Login throttle (in memory, per process): after 5 failures for one email (20 for one client IP) within 15 minutes the key is refused
+  with 429 `RATE_LIMITED` and `Retry-After`; each further failure doubles the wait (30 s, 60 s, ...). A success clears only the email counter.
+- `ClaimRecord` gains `review_status` (`NEW` none yet, `IN_REVIEW` latest is `STANDARD_REVIEW` or `ESCALATE`, `DECIDED` latest is
+  `PROCEED_ORDINARY_CHECKS` or `REQUEST_RETRY`) and `latest_review`. Review rows are append-only (the database refuses UPDATE and DELETE).
+- Existing databases gain the `users`, `sessions` and `review_decisions` tables on start-up (`CREATE TABLE IF NOT EXISTS`); nothing to migrate.
+
+### First user
+
+There is no default account. Create the first admin from the `backend-verifier` directory:
+
+```bash
+python -m app.users create --email you@example.com --name "Your Name" --role admin   # prompts for the password, or set VIXION_USER_PASSWORD
+python -m app.users bootstrap --out .demo-login.txt   # only when no user exists: random password written to that file, never printed
+```
+
+`scripts/serve-lan.ps1` runs `bootstrap` and writes `backend-verifier/.demo-login.txt` (gitignored). Open that file for the sign-in.
+
+For a deployment without shell access, set `VIXION_BOOTSTRAP_ADMIN_EMAIL` and
+`VIXION_BOOTSTRAP_ADMIN_PASSWORD` in the service's private environment settings. On startup, the backend creates this admin
+only when no admin exists; it never resets an existing admin's password. The seed can also add an admin if a demo reviewer
+already exists. After confirming sign-in, remove both environment variables. The user remains in the persistent database.
+If only one value is set, startup fails explicitly. Never put the password in the Blueprint YAML or source control.
+
+### Demo account (demo only)
+
+> **Warning:** `GET /auth/demo` publishes a password to anyone who can reach the server, and demo tamper lets any signed-in
+> user corrupt a claim. Both exist for demonstrations only. Never set `VIXION_DEMO`, `VIXION_DEMO_LOGIN_EMAIL` or
+> `VIXION_DEMO_LOGIN_PASSWORD` on a real deployment, and never reuse a real password.
+
+With `VIXION_DEMO=1` plus `VIXION_DEMO_LOGIN_EMAIL` and `VIXION_DEMO_LOGIN_PASSWORD` (min 10 characters, never committed), the
+app creates (or refreshes: password reset, re-activated) a separate `reviewer` account on every start, and the console
+sign-in page shows it. `python -m app.users demo-user` does the same from the command line and is idempotent. It refuses to
+touch an existing admin. `scripts/serve-lan.ps1` generates a random password into `backend-verifier/.demo-login.txt` (gitignored).
+The Render Blueprint leaves demo mode disabled by default. Enable it only for a public demo with synthetic data; anyone can
+read the demo credentials and all signed-in users can view every claim.
 
 ### `POST /verify` request
 
@@ -61,7 +124,8 @@ Regenerate the contract snapshot: `curl localhost:8000/openapi.json | python -m 
   "keyframe_jpeg_b64": "<base64 JPEG, max 8 MiB>",
   "signature_b64": "<base64 DER ECDSA signature>",
   "attestation_cert_chain_b64": ["<base64 DER leaf>", "<base64 DER issuer>", "..."],
-  "capture_label": "screen_replay"
+  "capture_label": "screen_replay",
+  "evidence_frames_jpeg_b64": ["<optional base64 JPEG, max 512 KiB, up to 3>"]
 }
 ```
 
@@ -75,8 +139,12 @@ Regenerate the contract snapshot: `curl localhost:8000/openapi.json | python -m 
 
 `id, claim_id, nonce, schema_version, verdict, signals, device, received_at_utc, nonce_ok,
 signature_valid, verified, reason, attestation, attestation_security_level,
-attestation_challenge_match, payload_sha256, tampered, image_url, capture_label`
+attestation_challenge_match, payload_sha256, tampered, image_url, capture_label, evidence_frames`
 
+- `evidence_frames` (optional, null when there are none or their check failed): `[{index (1-based), url, sha256, offset_ms,
+  size_bytes}]`. The integrity step `EVIDENCE_FRAMES` is `PASSED` when every uploaded frame's SHA-256 equals the signed
+  one, `SKIPPED` when there are none, and `FAILED` with reason `TELEMETRY_MISMATCH` otherwise (wrong count, a different
+  hash, malformed signed entries, or frames uploaded that were never signed). Frames of a failed check are not stored.
 - `capture_label` is the developer-mode label authenticated by the telemetry signature. It is `null`
   when omitted or unverified. The console displays it as a developer label.
 
@@ -91,7 +159,7 @@ attestation_challenge_match, payload_sha256, tampered, image_url, capture_label`
 - `integrity` (optional, null for older claims): `{hash_algorithm, payload_sha256 (h), jpeg_sha256,
   telemetry_sha256, attestation_trust, steps[]}`; each step is `{id, status: PASSED|FAILED|WARNING|SKIPPED,
   reason|null, detail|null}` in evaluation order: `NONCE_ISSUED, NONCE_CLAIM_BOUND, NONCE_UNUSED, NONCE_FRESH,
-  CERT_CHAIN, ATTESTATION_ANCHOR, ATTESTATION_CHALLENGE, ATTESTATION_SECURITY_LEVEL, SIGNATURE, TELEMETRY_BINDING`.
+  CERT_CHAIN, ATTESTATION_ANCHOR, ATTESTATION_CHALLENGE, ATTESTATION_SECURITY_LEVEL, SIGNATURE, TELEMETRY_BINDING, EVIDENCE_FRAMES`.
   The first FAILED step supplies `reason`. A later nonce step is `SKIPPED` after the first nonce failure.
   `TELEMETRY_BINDING` detail names the unsigned fields (for example `device`, `schema_version`) that differ from the
   signed telemetry. `h` is always computed server-side from what arrived, so a changed JPEG or telemetry shows up as a

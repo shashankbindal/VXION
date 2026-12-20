@@ -1,5 +1,12 @@
 package com.vixion.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
@@ -196,15 +203,12 @@ fun VixionCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.(
     }
 }
 
-/** Small uppercase, letter-spaced wordmark (13sp, semibold, about 0.22em). */
 @Composable
 fun Wordmark(modifier: Modifier = Modifier) {
-    Text(
-        stringResource(R.string.app_name).uppercase(),
-        modifier.padding(vertical = 4.dp),
-        style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.86.sp),
-        color = MaterialTheme.colorScheme.onBackground,
-    )
+    Row(modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Image(painterResource(R.drawable.vixion_mark), contentDescription = null, modifier = Modifier.size(30.dp))
+        Image(painterResource(R.drawable.vixion_wordmark), contentDescription = stringResource(R.string.app_name), modifier = Modifier.padding(start = 9.dp).width(100.dp), colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground))
+    }
 }
 
 @Composable

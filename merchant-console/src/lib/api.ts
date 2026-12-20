@@ -165,7 +165,7 @@ export class ApiError extends Error {
   }
 }
 
-const BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
+const BASE_URL = "";
 const claimsPath = "/api/v1/claims";
 
 export function claimImageUrl(id: string): string {
@@ -374,7 +374,7 @@ async function call(path: string, { method = "GET", body, signal, expectSession 
   try {
     response = await fetch(`${BASE_URL}${path}`, init);
   } catch {
-    throw new ApiError(`Cannot reach the verifier at ${BASE_URL}`);
+    throw new ApiError(`Cannot reach the verifier`);
   }
   if (response.status === 401 && expectSession) onSessionEnded?.();
   return response;
@@ -429,6 +429,25 @@ export async function fetchMe(signal?: AbortSignal): Promise<User | null> {
   const response = await call("/api/v1/auth/me", { signal, expectSession: false });
   if (response.status === 401) return null;
   return parseUser(await json(response, `Verifier returned HTTP ${response.status}`));
+}
+
+export interface DemoLogin {
+  email: string;
+  password: string;
+  note: string;
+}
+
+/** The public demo account, or null when the backend is not in demo mode (404), is unreachable or answers oddly. Never throws. */
+export async function fetchDemoLogin(signal?: AbortSignal): Promise<DemoLogin | null> {
+  try {
+    const response = await call("/api/v1/auth/demo", { signal, expectSession: false });
+    if (response.status !== 200) return null;
+    const raw: unknown = await response.json();
+    if (!isRecord(raw) || !isString(raw.email) || !isString(raw.password) || !isString(raw.note) || !raw.email || !raw.password) return null;
+    return { email: raw.email, password: raw.password, note: raw.note };
+  } catch {
+    return null;
+  }
 }
 
 export async function login(email: string, password: string): Promise<User> {

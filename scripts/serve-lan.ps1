@@ -8,7 +8,8 @@
   3. Rebuilds the console with NEXT_PUBLIC_API_URL=http://<ip>:8011 (the URL is baked in at build time).
   4. Starts the backend (demo mode, CORS for http://localhost:3000 and http://<ip>:3000) and the console, both
      bound to 0.0.0.0 and left running in the background. Logs go to $env:TEMP\vixion_*.log.
-  5. Creates the first admin (random password, saved to backend-verifier\.demo-login.txt, gitignored) when no user exists.
+  5. Creates a demo reviewer account (random password in backend-verifier\.demo-account.txt, gitignored; the backend shows it
+     on the sign-in page in demo mode), and the first admin (random password, saved to backend-verifier\.demo-login.txt, gitignored) when no user exists.
   6. Prints the URLs and the command that builds the phone app with the same verifier default. The app's verifier
      URL can also be edited at runtime in the app; that value persists on the phone.
 
@@ -79,6 +80,21 @@ try {
     & $python -m app.users bootstrap --out $loginFile
     if ($LASTEXITCODE -ne 0) { throw 'could not create the first sign-in' }
 } finally { Pop-Location }
+# Demo account for judges and the mentor: a separate reviewer (never an admin). The random password is generated once, kept
+# in a second gitignored file, and handed to the backend by environment variable; the backend creates or refreshes the
+# account at startup and the console sign-in page shows it. Delete the file to rotate the password.
+$demoFile = Join-Path $root 'backend-verifier\.demo-account.txt'
+if (-not (Test-Path $demoFile)) {
+    $bytes = New-Object byte[] 15
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    $demoPassword = [Convert]::ToBase64String($bytes).Replace('+', 'x').Replace('/', 'y')
+    Set-Content -Path $demoFile -Value "email: demo@vixion.local`npassword: $demoPassword" -Encoding ascii
+    Write-Host "Generated the demo account password."
+}
+$demoLines = Get-Content $demoFile
+$env:VIXION_DEMO_LOGIN_EMAIL = ($demoLines | Where-Object { $_ -like 'email: *' } | Select-Object -First 1).Substring(7).Trim()
+$env:VIXION_DEMO_LOGIN_PASSWORD = ($demoLines | Where-Object { $_ -like 'password: *' } | Select-Object -First 1).Substring(10).Trim()
+
 Start-Process -FilePath $python -WorkingDirectory (Join-Path $root 'backend-verifier') -WindowStyle Hidden `
     -ArgumentList '-m', 'uvicorn', 'app.main:create_app', '--factory', '--host', '0.0.0.0', '--port', $ApiPort `
     -RedirectStandardOutput (Join-Path $env:TEMP 'vixion_backend.log') -RedirectStandardError (Join-Path $env:TEMP 'vixion_backend.err.log')
@@ -101,6 +117,7 @@ foreach ($check in @("$apiUrl/openapi.json", "http://${Ip}:$ConsolePort/")) {
 Write-Host ''
 Write-Host "Backend (phone verifier URL): $apiUrl"
 Write-Host "Merchant console:             http://${Ip}:$ConsolePort"
-Write-Host "Console sign-in (email and password): $loginFile"
+Write-Host "Console sign-in (admin email and password): $loginFile"
+Write-Host "Demo reviewer sign-in (shown on the sign-in page; local file, never committed): $demoFile"
 Write-Host "Build the app with this default: android-app\gradlew.bat assembleDebug -PvixionVerifierUrl=$apiUrl"
 Write-Host 'Or type the backend URL into the app''s "Verifier base URL" field (persisted on the phone).'

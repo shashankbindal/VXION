@@ -8,9 +8,11 @@ import com.vixion.pipeline.AssessmentResult
 import com.vixion.pipeline.CaptureLabel
 import com.vixion.pipeline.ClaimAttempt
 
-enum class Screen { CAPTURE, RESULT, CREDITS, RECORDER }
+enum class Screen { CAPTURE, RESULT, SETTINGS, ONBOARDING, CREDITS, RECORDER }
 
-enum class Phase { IDLE, SWEEPING, ANALYZING }
+enum class ServerStatus { CHECKING, REACHABLE, UNREACHABLE, UNCONFIGURED }
+
+enum class Phase { IDLE, SWEEPING, ANALYZING, CANCELLING }
 
 /** A user-facing message: a string resource plus an optional formatted argument and the measured values behind it (developer mode only). */
 data class Notice(@StringRes val resId: Int, val arg: String? = null, val measured: String? = null)
@@ -40,7 +42,15 @@ data class UiState(
     val attempt: ClaimAttempt? = null,
     val orderValue: String = "2500",
     val baseUrl: String,
+    val serverStatus: ServerStatus = ServerStatus.UNCONFIGURED,
+    val confirmingDiscard: Boolean = false,
 )
+
+val UiState.receiptRecorded: Boolean
+    get() {
+        val receipt = submit as? SubmitState.Done ?: return false
+        return receipt.httpStatus in 200..299 && receipt.serverClaimId != null && receipt.serverClaimId == attempt?.claimId
+    }
 
 /** Honest wording per verdict: never "approved" and never "fraud". */
 data class VerdictText(@StringRes val title: Int, @StringRes val detail: Int)

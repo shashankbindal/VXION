@@ -14,7 +14,10 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonObject
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 
 @Serializable
 data class ChallengeRequest(
@@ -59,8 +62,41 @@ data class VerifyOutcome(val httpStatus: Int, val body: String) {
 
 class ApiException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
+fun isVerifierAddress(value: String, allowHttp: Boolean): Boolean = runCatching {
+    val uri = URI(value.trim())
+    val scheme = uri.scheme?.lowercase()
+    (scheme == "https" || (scheme == "http" && allowHttp)) &&
+        uri.host != null && uri.userInfo == null && uri.query == null && uri.fragment == null &&
+        (uri.port == -1 || uri.port in 1..65535)
+}.getOrDefault(false)
+
 /** Minimal JSON-over-HTTP client on java.net; [baseUrl] is read per call so the in-app setting takes effect at once. */
 class VixionApi(private val baseUrl: () -> String) {
+
+    /** Probe the public API description without creating a nonce or claim. */
+    suspend fun isReachable(address: String): Boolean = withContext(Dispatchers.IO) {
+        val connection = URL(address.trimEnd('/') + "/openapi.json").openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = PROBE_TIMEOUT_MS
+            connection.readTimeout = PROBE_TIMEOUT_MS
+            connection.instanceFollowRedirects = false
+            if (connection.responseCode != 200) return@withContext false
+            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                val chars = CharArray(4096)
+                val result = StringBuilder()
+                while (result.length < 256 * 1024) {
+                    val count = reader.read(chars)
+                    if (count < 0) break
+                    result.append(chars, 0, count)
+                }
+                result.toString()
+            }
+            val paths = Json.parseToJsonElement(body).jsonObject["paths"] as? JsonObject
+            paths != null && "/api/v1/challenge" in paths && "/api/v1/verify" in paths
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     suspend fun requestChallenge(request: ChallengeRequest): ChallengeResponse {
         val (status, body) = post("/api/v1/challenge", payloadJson.encodeToString(request))
@@ -97,5 +133,6 @@ class VixionApi(private val baseUrl: () -> String) {
     private companion object {
         const val TIMEOUT_MS = 10_000
         const val ERROR_BODY_LIMIT = 200
+        const val PROBE_TIMEOUT_MS = 3_000
     }
 }
