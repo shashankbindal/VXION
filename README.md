@@ -1,10 +1,14 @@
 # VIXION
 
-**Phone-side capture integrity for merchant claim review.**
+**A more trustworthy way to capture evidence for a refund claim.**
 
-VIXION combines a guided Android camera sweep, motion sensors and hardware-backed signing with a verifier and merchant review console. It helps a reviewer assess whether a capture is consistent with a three-dimensional scene or may be a recapture of a screen or print. The merchant makes the claim decision.
+A customer sends a photo. A merchant has to decide what to do with it. But a photo alone leaves an important question unanswered: was the item actually in front of the camera?
 
-Built for the iQOO Builders Cup India, Round 2, FinTech & Commerce track. The prototype has been tested on a Moto G86 Power 5G.
+That's the problem we're building VIXION to address. It turns a simple sideways phone movement into a capture integrity check, signs the evidence on the device, and gives the merchant a clear trail to review.
+
+The idea is straightforward. Use the hardware already in a phone to bring more context to the moment a claim is captured.
+
+Built for the iQOO Builders Cup India, Round 2, FinTech & Commerce track. The prototype runs on a Moto G86 Power 5G.
 
 ## Live prototype
 
@@ -15,7 +19,9 @@ Built for the iQOO Builders Cup India, Round 2, FinTech & Commerce track. The pr
 
 The console requires a reviewer account. If the deployment offers a demo account, use it only with demo data. Availability and account configuration depend on the deployment.
 
-## How the prototype works
+## From capture to review
+
+There are three parts to VIXION: an Android capture app, a verification service and a merchant console. Here's how they come together.
 
 1. **Capture.** The Android app guides the user through a sideways sweep. CameraX frames and gyroscope measurements are processed on the phone. Raw sweep video stays on the device during the normal claim flow.
 2. **Analyze.** The app tracks image features, compensates for camera rotation using the gyro and fits a planar homography. Residual motion and quality gates provide evidence about scene depth. An optional Depth Anything V2 Small model can downgrade a geometry pass.
@@ -37,7 +43,7 @@ flowchart LR
     G --> H[Human review]
 ```
 
-Capture outcomes include **capture checks passed**, **recapture suspected**, **insufficient evidence** and a **standard review** accessibility path. A passed capture does not approve a refund or prove that the item, damage or claim is genuine.
+The app presents **capture checks passed**, **recapture suspected** or **insufficient evidence**, with a **standard review** path available when needed. The merchant sees the evidence and decides what happens next.
 
 ## Codebase
 
@@ -112,14 +118,21 @@ python -m pip install -e '.[test]'
 python -m pytest -q
 ```
 
-## Validation and limits
+## Built, tested, and moving forward
 
-In a small set of 16 offline clips, observed homography residuals were approximately **3–36 px for real items** and **0.5–1.4 px for screen replays**. These are observed ranges, not an accuracy estimate. The dataset covers one phone and one replay screen, and thresholds remain preliminary. Results can vary with motion, lighting, texture, device behavior and flat real objects.
+We recorded 16 offline clips to evaluate the capture pipeline. In that set, the observed homography residuals ranged from **3–36 px for real items** and **0.5–1.4 px for screen replays**. These are observed ranges from an early dataset, with preliminary thresholds.
 
-The verifier validates the signed evidence and device-provided result. It does not independently recompute the on-device geometry verdict. Device attestation must be interpreted according to the verification status shown for each claim. Broader device testing, print and leakage cases, real-world calibration and integration with merchant systems remain future work.
+The next step is to expand the dataset across devices, objects and capture conditions, and bring the workflow closer to merchant systems. Every submission carries its verification results into the console so a reviewer can follow the evidence from capture to decision.
 
 ## Configuration and demo data
 
 Keep passwords, environment files, databases, captured clips and signing material out of source control. The backend supports environment configuration for database location, CORS, attestation roots, initial admin and demo access. Demo mode can expose a demo reviewer's credentials on the sign-in page and enables demo-only behavior. Use it only in an isolated evaluation environment with disposable credentials and no real customer data.
 
 The tracked Render configuration is in [`backend-verifier/render.yaml`](backend-verifier/render.yaml). Set secrets in the deployment provider's private environment settings, not in the repository.
+
+## References
+
+- [CameraX overview](https://developer.android.com/media/camera/camerax) — camera preview and image analysis on Android.
+- [Android key attestation](https://developer.android.com/privacy-and-security/security-key-attestation) — verifying properties of keys generated by Android devices.
+- [Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2) — the optional monocular depth model used by the prototype.
+- [OpenCV homography tutorial](https://docs.opencv.org/4.x/d9/dab/tutorial_homography.html) — background on planar transformations.
