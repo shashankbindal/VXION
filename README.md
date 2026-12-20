@@ -23,6 +23,8 @@ The console requires a reviewer account. If the deployment offers a demo account
 4. **Verify.** The backend checks the challenge, signature, signed-field binding, key attestation and evidence-frame hashes. The stored verification results describe what was checked and whether trust could be established.
 5. **Review.** The merchant console presents a dashboard, claim filters, verification details, an evidence timeline, a frame gallery and review actions. The reviewer records the next step.
 
+![VIXION technical approach](assets/vixion-technical-approach.gif)
+
 ```mermaid
 flowchart LR
     A[Android phone<br/>CameraX + gyroscope] --> B[On-device geometry<br/>and quality gates]
