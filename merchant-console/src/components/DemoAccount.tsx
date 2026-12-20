@@ -6,7 +6,11 @@ import { fetchDemoLogin, type DemoLogin } from "@/lib/api";
 type Field = "email" | "password";
 
 /** Shown only when the backend is in demo mode and publishes a demo reviewer; otherwise renders nothing, silently. */
-export function DemoAccount({ onFill }: { onFill: (email: string, password: string) => void }) {
+export function DemoAccount({ onFill, onSignIn, busy }: {
+  onFill: (email: string, password: string) => void;
+  onSignIn: (email: string, password: string) => void;
+  busy: boolean;
+}) {
   const [demo, setDemo] = useState<DemoLogin | null>(null);
   const [message, setMessage] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -61,6 +65,9 @@ export function DemoAccount({ onFill }: { onFill: (email: string, password: stri
         </div>
       </dl>
       <div className="actions">
+        <button type="button" className="primary" disabled={busy} onClick={() => onSignIn(demo.email, demo.password)}>
+          {busy ? "Signing in…" : "Sign in with demo account"}
+        </button>
         <button type="button" className="secondary" onClick={() => onFill(demo.email, demo.password)}>Fill the form</button>
       </div>
       <p role="status" className="muted">{message}</p>

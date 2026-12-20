@@ -27,19 +27,23 @@ export function LoginForm() {
 
   useEffect(() => emailRef.current?.focus(), []);
 
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
+  async function signInWith(emailValue: string, passwordValue: string) {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      await signIn(email.trim(), password);
+      await signIn(emailValue.trim(), passwordValue);
     } catch (cause) {
       setPassword("");
       setError(cause instanceof ApiError ? cause.message : "Sign-in failed. Try again.");
     } finally {
       setBusy(false);
     }
+  }
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    void signInWith(email, password);
   }
 
   const expired = params.get("expired") === "1" && !error;
@@ -92,6 +96,8 @@ export function LoginForm() {
         <p className="muted">VIXION supports the reviewer. The reviewer decides.</p>
       </form>
       <DemoAccount
+        busy={busy}
+        onSignIn={(demoEmail, demoPassword) => void signInWith(demoEmail, demoPassword)}
         onFill={(demoEmail, demoPassword) => {
           setEmail(demoEmail);
           setPassword(demoPassword);

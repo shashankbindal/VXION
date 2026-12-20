@@ -243,6 +243,33 @@ describe("demo account card", () => {
     error.mockRestore();
   });
 
+  it("signs in directly with the demo account", async () => {
+    setUrl("/login?next=%2Fclaims");
+    const calls = mockApi([], 200, {
+      me: null,
+      demo,
+      routes: { "POST /api/v1/auth/login": () => ({ status: 200, body: reviewerUser }) },
+    });
+    render(<AuthProvider><LoginForm /></AuthProvider>);
+    await userEvent.click(await screen.findByRole("button", { name: "Sign in with demo account" }));
+    await waitFor(() => expect(navigations).toContain("/claims"));
+    expect(calls.find((call) => call.path === "/api/v1/auth/login")?.body).toEqual({
+      email: demo.email, password: demo.password,
+    });
+  });
+
+  it("shows a sign-in error if the demo credentials fail", async () => {
+    mockApi([], 200, {
+      me: null,
+      demo,
+      routes: { "POST /api/v1/auth/login": () => ({ status: 401, body: { reason: "INVALID_CREDENTIALS" } }) },
+    });
+    render(<AuthProvider><LoginForm /></AuthProvider>);
+    await userEvent.click(await screen.findByRole("button", { name: "Sign in with demo account" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The email or password is not correct.");
+    expect(screen.getByRole("button", { name: "Sign in with demo account" })).toBeEnabled();
+  });
+
   it("renders nothing and no error when the endpoint is a 404, malformed or unreachable", async () => {
     mockApi([], 200, { me: null });
     const { unmount } = render(<AuthProvider><LoginForm /></AuthProvider>);
