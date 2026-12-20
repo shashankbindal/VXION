@@ -1,7 +1,11 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { Console } from "./Console";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockApi, renderSignedIn } from "@/test/api";
+import { setUrl } from "@/test/navigation";
+import { ClaimsWorkspace } from "./ClaimsWorkspace";
+
+vi.mock("next/navigation", () => import("@/test/navigation"));
 
 const claim = (id: string, over: Record<string, unknown> = {}) => ({
   id: `uuid-${id}`,
@@ -30,28 +34,19 @@ const claim = (id: string, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-function mockApi(body: unknown, tamperStatus = 200) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string, init?: RequestInit) => {
-      if (init?.method === "POST") return { ok: tamperStatus < 400, status: tamperStatus };
-      return { ok: true, status: 200, json: async () => body };
-    }),
-  );
-}
-
+beforeEach(() => setUrl("/claims"));
 afterEach(() => vi.unstubAllGlobals());
 
-describe("Console", () => {
+describe("ClaimsWorkspace", () => {
   it("shows an empty state", async () => {
     mockApi([]);
-    render(<Console />);
+    renderSignedIn(<ClaimsWorkspace />);
     expect(await screen.findByText(/No claims yet/)).toBeInTheDocument();
   });
 
   it("shows an error state when the verifier is down", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("down"); }));
-    render(<Console />);
+    mockApi([], 200, { routes: { "GET /api/v1/claims": () => { throw new TypeError("down"); } } });
+    renderSignedIn(<ClaimsWorkspace />);
     expect(await screen.findByRole("alert")).toHaveTextContent(/Cannot reach the verifier/);
   });
 
@@ -60,7 +55,7 @@ describe("Console", () => {
       claim("CLM-NEW", { received_at_utc: "2026-12-19T11:00:00Z" }),
       claim("CLM-OLD", { verdict: "CAPTURE_CHECKS_PASSED", signature_valid: false, verified: false, reason: "SIGNATURE_INVALID" }),
     ]);
-    render(<Console />);
+    renderSignedIn(<ClaimsWorkspace />);
     expect(await screen.findByRole("heading", { name: "CLM-NEW" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /CLM-OLD/ }));
     expect(screen.getByRole("heading", { name: "CLM-OLD" })).toBeInTheDocument();
@@ -73,7 +68,7 @@ describe("Console", () => {
 
   it("shows the developer label only for a labeled claim", async () => {
     mockApi([claim("CLM-LABELED", { capture_label: "screen_replay" }), claim("CLM-NORMAL")]);
-    render(<Console />);
+    renderSignedIn(<ClaimsWorkspace />);
     await userEvent.click(await screen.findByRole("button", { name: /CLM-LABELED/ }));
     expect(screen.getByText("Dev label: screen_replay")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /CLM-NORMAL/ }));
@@ -90,7 +85,7 @@ describe("Console", () => {
         },
       },
     })]);
-    render(<Console />);
+    renderSignedIn(<ClaimsWorkspace />);
     expect(await screen.findByRole("heading", { name: "Signed capture diagnostics" })).toBeInTheDocument();
     expect(screen.getByText("Homography sanity")).toBeInTheDocument();
     expect(screen.getByText("100 px maximum")).toBeInTheDocument();
@@ -104,7 +99,7 @@ describe("Console", () => {
         },
       },
     })]);
-    render(<Console />);
+    renderSignedIn(<ClaimsWorkspace />);
     const expected: [string, string][] = [
       ["Raw image movement", "11.0 px"],
       ["Sideways movement, rotation removed", "61.2 px"],
@@ -120,7 +115,7 @@ describe("Console", () => {
 
   it("omits the rotation-removed sideways row for claims signed before the field existed", async () => {
     mockApi([claim("CLM-OLD", { signals: { capture_diagnostics: { observed_horizontal_px: 54, translation_px: 130 } } })]);
-    render(<Console />);
+    renderSignedIn(<ClaimsWorkspace />);
     expect(await screen.findByText("Raw image movement", { exact: false, selector: "dt" })).toBeInTheDocument();
     expect(screen.queryByText("Sideways movement, rotation removed", { exact: false })).toBeNull();
     expect(screen.queryByText("Total phone rotation", { exact: false })).toBeNull();
@@ -128,22 +123,22 @@ describe("Console", () => {
 
   it("keeps two submissions of one claim_id as separate rows", async () => {
     mockApi([claim("CLM-1", { id: "a" }), claim("CLM-1", { id: "b", received_at_utc: "2026-12-19T09:00:00Z" })]);
-    render(<Console />);
+    renderSignedIn(<ClaimsWorkspace />);
     expect(await screen.findAllByRole("button", { name: /CLM-1/ })).toHaveLength(2);
   });
 
   it("hides the tamper control after the backend answers 404", async () => {
     mockApi([claim("CLM-1")], 404);
-    render(<Console />);
+    renderSignedIn(<ClaimsWorkspace />);
     await userEvent.click(await screen.findByRole("button", { name: /Tamper 1 byte/ }));
     await waitFor(() => expect(screen.queryByRole("button", { name: /Tamper 1 byte/ })).not.toBeInTheDocument());
   });
 });
 
-describe("Console review workflow", () => {
+describe("ClaimsWorkspace review workflow", () => {
   it("shows the timeline and explanation", async () => {
     mockApi([claim("CLM-F", { signals: { roi_homography_residual: 2 } })]);
-    render(<Console />);
+    renderSignedIn(<ClaimsWorkspace />);
     expect(await screen.findByRole("heading", { name: "Evidence timeline" })).toBeInTheDocument();
     expect(screen.getAllByRole("listitem").some((li) => li.textContent?.includes("Signature matches the payload"))).toBe(true);
     expect(screen.getByText(/decision stays with you/)).toBeInTheDocument();
@@ -161,7 +156,7 @@ describe("Console review workflow", () => {
       },
       signals: { capture_diagnostics: { assessment_reason: "LOW_RELIEF_EVIDENCE", deciding_check: { id: "DEPTH_VETO", measured: "0.1", required: "0.24" } } },
     })]);
-    render(<Console />);
+    renderSignedIn(<ClaimsWorkspace />);
     expect(await screen.findByText("Chain checked against Google's roots")).toBeInTheDocument();
     expect(screen.getByText("No Google roots configured")).toBeInTheDocument();
     expect(screen.getByText(/internally consistent, but it was not checked against Google's roots/)).toBeInTheDocument();
@@ -172,17 +167,17 @@ describe("Console review workflow", () => {
 
   it("filters by verdict from the summary strip and offers a way back", async () => {
     mockApi([claim("CLM-R"), claim("CLM-P", { verdict: "CAPTURE_CHECKS_PASSED" })]);
-    render(<Console />);
+    renderSignedIn(<ClaimsWorkspace />);
     await screen.findByRole("button", { name: /CLM-R/ });
     await userEvent.click(screen.getByRole("button", { name: /Insufficient evidence/ }));
-    expect(screen.getByText(/No claims have this verdict/)).toBeInTheDocument();
+    expect(screen.getByText(/No claims match these filters/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Show all claims" }));
     expect(screen.getAllByRole("button", { name: /CLM-/ })).toHaveLength(2);
   });
 
   it("sorts oldest first on request", async () => {
     mockApi([claim("CLM-NEW", { received_at_utc: "2026-12-19T11:00:00Z" }), claim("CLM-OLD", { received_at_utc: "2026-12-19T08:00:00Z" })]);
-    render(<Console />);
+    renderSignedIn(<ClaimsWorkspace />);
     await screen.findByRole("button", { name: /CLM-NEW/ });
     await userEvent.selectOptions(screen.getByLabelText("Sort by time"), "oldest");
     const rows = screen.getAllByRole("button", { name: /CLM-(NEW|OLD)/ });
@@ -193,7 +188,7 @@ describe("Console review workflow", () => {
     mockApi([claim("CLM-X")]);
     const createObjectURL = vi.fn(() => "blob:x");
     vi.stubGlobal("URL", { createObjectURL, revokeObjectURL: vi.fn() });
-    render(<Console />);
+    renderSignedIn(<ClaimsWorkspace />);
     await userEvent.click(await screen.findByRole("button", { name: "Export evidence (JSON)" }));
     expect(createObjectURL).toHaveBeenCalledTimes(1);
   });

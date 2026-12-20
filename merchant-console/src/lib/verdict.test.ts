@@ -38,6 +38,7 @@ const base: Claim = {
   attestationChallengeMatch: true,
   payloadSha256: "ab".repeat(32),
   tampered: false,
+  reviewStatus: "NEW",
 };
 
 describe("verification", () => {

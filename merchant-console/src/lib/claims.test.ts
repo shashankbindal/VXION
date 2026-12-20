@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type Claim } from "./api";
-import { countByVerdict, visibleClaims } from "./claims";
+import { type ClaimQuery, countByVerdict, DEFAULT_QUERY, filterClaims } from "./claims";
 import { buildEvidenceExport, evidenceFilename } from "./evidence";
 import { attestationTrustCopy, checkLabel, timeline, verdictCopy } from "./verdict";
 import { VERDICTS } from "./api";
@@ -9,7 +9,7 @@ const make = (id: string, over: Partial<Claim> = {}): Claim => ({
   id, claimId: `CLM-${id}`, verdict: "CAPTURE_CHECKS_PASSED", signals: {}, device: {},
   receivedAt: "2026-12-19T10:00:00Z", nonceOk: true, signatureValid: true, verified: true, reason: "OK",
   attestation: "present", attestationSecurityLevel: "TRUSTED_ENVIRONMENT", attestationChallengeMatch: true,
-  payloadSha256: "ab".repeat(32), tampered: false, ...over,
+  payloadSha256: "ab".repeat(32), tampered: false, reviewStatus: "NEW", ...over,
 });
 
 describe("claim list logic", () => {
@@ -24,10 +24,12 @@ describe("claim list logic", () => {
     });
   });
   it("filters and sorts without mutating the input", () => {
-    expect(visibleClaims(claims, "ALL", "newest").map((c) => c.id)).toEqual(["b", "c", "a"]);
-    expect(visibleClaims(claims, "ALL", "oldest").map((c) => c.id)).toEqual(["a", "c", "b"]);
-    expect(visibleClaims(claims, "RECAPTURE_SUSPECTED", "oldest").map((c) => c.id)).toEqual(["c", "b"]);
-    expect(visibleClaims(claims, "INSUFFICIENT_EVIDENCE", "newest")).toEqual([]);
+    const now = new Date("2026-12-19T12:00:00Z");
+    const ids = (query: Partial<ClaimQuery>) => filterClaims(claims, { ...DEFAULT_QUERY, ...query }, now).map((c) => c.id);
+    expect(ids({})).toEqual(["b", "c", "a"]);
+    expect(ids({ order: "oldest" })).toEqual(["a", "c", "b"]);
+    expect(ids({ verdict: "RECAPTURE_SUSPECTED", order: "oldest" })).toEqual(["c", "b"]);
+    expect(ids({ verdict: "INSUFFICIENT_EVIDENCE" })).toEqual([]);
     expect(claims.map((c) => c.id)).toEqual(["a", "b", "c"]);
   });
 });

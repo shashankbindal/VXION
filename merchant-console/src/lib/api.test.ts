@@ -165,7 +165,10 @@ describe("tamperClaim", () => {
   it("POSTs to the claim's tamper endpoint", async () => {
     const fn = mockFetch({ ok: true, status: 200 });
     await expect(tamperClaim("CLM 1")).resolves.toBe("applied");
-    expect(fn).toHaveBeenCalledWith(expect.stringMatching(/\/api\/v1\/claims\/CLM%201\/tamper$/), { method: "POST" });
+    expect(fn).toHaveBeenCalledWith(
+      expect.stringMatching(/\/api\/v1\/claims\/CLM%201\/tamper$/),
+      expect.objectContaining({ method: "POST", credentials: "include", headers: { "X-Requested-With": "vixion-console" } }),
+    );
   });
 });
 

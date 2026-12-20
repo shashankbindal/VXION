@@ -3,11 +3,13 @@
 import { useState } from "react";
 import { type Claim, claimImageUrl } from "@/lib/api";
 import { downloadEvidence } from "@/lib/evidence";
+import { statusCopy } from "@/lib/review";
 import { attestationTrustCopy, checkLabel, reasonText, verdictCopy, verification } from "@/lib/verdict";
 import { Chip } from "./Chip";
 import { FrameGallery } from "./FrameGallery";
 import { Gauge } from "./Gauge";
 import { ReferenceCompare } from "./ReferenceCompare";
+import { ReviewPanel } from "./ReviewPanel";
 import { Timeline } from "./Timeline";
 
 /** The movement numbers a reviewer compares; each has a one-line meaning because the raw field names are not self-explanatory. */
@@ -53,9 +55,10 @@ interface ClaimDetailProps {
   tamperError: string | null;
   tamperBusy: boolean;
   onTamper: (id: string) => void;
+  onReviewed: () => void;
 }
 
-export function ClaimDetail({ claim, tamperAvailable, tamperError, tamperBusy, onTamper }: ClaimDetailProps) {
+export function ClaimDetail({ claim, tamperAvailable, tamperError, tamperBusy, onTamper, onReviewed }: ClaimDetailProps) {
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const copy = verdictCopy(claim.verdict);
   const checks = verification(claim);
@@ -64,12 +67,14 @@ export function ClaimDetail({ claim, tamperAvailable, tamperError, tamperBusy, o
   const diagnostics = claim.verified ? signals.captureDiagnostics : undefined;
   const decidingCheck = diagnostics?.decidingCheck;
   const trust = attestationTrustCopy(claim);
+  const review = statusCopy(claim.reviewStatus);
   const hasSignals = claim.verdict !== "ACCESSIBLE_FALLBACK";
 
   return (
     <article aria-labelledby="detail-title" className="detail">
       <header>
         <h2 id="detail-title">{claim.claimId}</h2>
+        <Chip tone={review.tone}>Review: {review.label}</Chip>
         {claim.captureLabel && <Chip tone="neutral">Dev label: {claim.captureLabel}</Chip>}
         <p className="muted">
           {device.model ?? "Unknown device"}{device.osVersion && ` · Android ${device.osVersion}`} · {new Date(claim.receivedAt).toLocaleString()}
@@ -99,6 +104,8 @@ export function ClaimDetail({ claim, tamperAvailable, tamperError, tamperBusy, o
           Payload SHA-256 <code className="hash-value" title="Full digest; select to copy">{claim.payloadSha256}</code>
         </p>
       </div>
+
+      <ReviewPanel key={`review-${claim.id}`} claim={claim} onSaved={onReviewed} />
 
       <Timeline claim={claim} />
 
@@ -191,7 +198,7 @@ export function ClaimDetail({ claim, tamperAvailable, tamperError, tamperBusy, o
 
       {tamperAvailable && (
         <section className="demo" aria-labelledby="demo-title">
-          <h3 id="demo-title">Demo only</h3>
+          <h3 id="demo-title">Demo only (admin)</h3>
           <p className="muted">Flips one byte of this claim&apos;s stored telemetry, then re-verifies the signature.</p>
           <button type="button" className="danger" disabled={tamperBusy} onClick={() => onTamper(claim.id)}>
             {tamperBusy ? "Tampering…" : "Tamper 1 byte and re-verify"}

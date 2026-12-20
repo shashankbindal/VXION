@@ -16,6 +16,7 @@ const TEXT_PAIRS: [string, string, number][] = [
   ["pass-fg", "pass-bg", 4.5], ["warn-fg", "warn-bg", 4.5], ["fail-fg", "fail-bg", 4.5], ["neutral-fg", "neutral-bg", 4.5],
   ["terra-ink", "paper", 4.5], ["terra-ink", "ivory", 4.5], ["navy", "paper", 4.5], ["navy", "ivory", 4.5],
   ["paper", "navy", 4.5], ["fail-fg", "warn-bg", 4.5],
+  ["teal-ink", "paper", 4.5], ["teal-ink", "ivory", 4.5],
 ];
 // Non-text graphics (gauge fill over track) need 3:1.
 const GRAPHIC_PAIRS: [string, string, number][] = [["navy", "line", 3]];

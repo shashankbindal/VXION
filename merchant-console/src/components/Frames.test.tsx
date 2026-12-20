@@ -1,7 +1,11 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { Console } from "./Console";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockApi, renderSignedIn } from "@/test/api";
+import { setUrl } from "@/test/navigation";
+import { ClaimsWorkspace } from "./ClaimsWorkspace";
+
+vi.mock("next/navigation", () => import("@/test/navigation"));
 
 const frames = [
   { index: 1, url: "/x/1", sha256: "aa".repeat(32), offset_ms: 900, size_bytes: 40000 },
@@ -30,16 +34,13 @@ const claim = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-function mockApi(body: unknown) {
-  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => body })));
-}
-
+beforeEach(() => setUrl("/claims"));
 afterEach(() => vi.unstubAllGlobals());
 
 describe("frame gallery", () => {
   it("labels every thumbnail with its position and signed time, keyframe first", async () => {
     mockApi([claim()]);
-    render(<Console />);
+    renderSignedIn(<ClaimsWorkspace />);
     const gallery = (await screen.findByRole("heading", { name: "Frames from the sweep" })).closest("section") as HTMLElement;
     const buttons = within(gallery).getAllByRole("button");
     expect(buttons).toHaveLength(4);
@@ -56,21 +57,21 @@ describe("frame gallery", () => {
 
   it("states the honest resolution limit and the signature coverage", async () => {
     mockApi([claim()]);
-    render(<Console />);
+    renderSignedIn(<ClaimsWorkspace />);
     expect(await screen.findByText(/480 × 640 analysis frames/)).toBeInTheDocument();
     expect(screen.getByText(/covered by the capture signature/)).toBeInTheDocument();
   });
 
   it("does not claim signature coverage for a claim that failed verification", async () => {
     mockApi([claim({ verified: false, reason: "SIGNATURE_INVALID", signature_valid: false })]);
-    render(<Console />);
+    renderSignedIn(<ClaimsWorkspace />);
     expect(await screen.findByText(/did not fully verify, so treat these frames as unconfirmed/)).toBeInTheDocument();
     expect(screen.queryByText(/covered by the capture signature/)).toBeNull();
   });
 
   it("is absent for a claim without extra frames", async () => {
     mockApi([claim({ evidence_frames: undefined })]);
-    render(<Console />);
+    renderSignedIn(<ClaimsWorkspace />);
     await screen.findByRole("heading", { name: "CLM-F" });
     expect(screen.queryByRole("heading", { name: "Frames from the sweep" })).toBeNull();
   });
@@ -78,7 +79,7 @@ describe("frame gallery", () => {
   it("opens an enlarged frame with the keyboard, steps through frames, and returns focus on Escape", async () => {
     mockApi([claim()]);
     const user = userEvent.setup();
-    render(<Console />);
+    renderSignedIn(<ClaimsWorkspace />);
     const thumb = await screen.findByRole("button", { name: /frame 2 of 4/ });
     thumb.focus();
     await user.keyboard("{Enter}");
@@ -96,7 +97,7 @@ describe("frame gallery", () => {
   it("keeps Tab inside the open dialog", async () => {
     mockApi([claim()]);
     const user = userEvent.setup();
-    render(<Console />);
+    renderSignedIn(<ClaimsWorkspace />);
     await user.click(await screen.findByRole("button", { name: /frame 1 of 4/ }));
     const dialog = screen.getByRole("dialog");
     await user.tab(); // Close -> wraps to Previous
@@ -120,7 +121,7 @@ describe("reference photo comparison", () => {
   async function open(over: Record<string, unknown> = {}) {
     mockApi([claim(over)]);
     const user = userEvent.setup({ applyAccept: false });
-    const view = render(<Console />);
+    const view = renderSignedIn(<ClaimsWorkspace />);
     await screen.findByRole("heading", { name: "Compare with order or catalogue photo" });
     return { user, view, input: screen.getByLabelText("Reference photo file") as HTMLInputElement };
   }
@@ -150,6 +151,7 @@ describe("reference photo comparison", () => {
   it("makes no network request for the photo", async () => {
     stubUrls();
     const { user, input } = await open();
+    await screen.findByText("No decisions recorded yet."); // the audit trail has finished loading
     const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
     const before = fetchMock.mock.calls.length;
     await user.upload(input, png());

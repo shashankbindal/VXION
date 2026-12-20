@@ -91,6 +91,36 @@ export interface EvidenceFrame {
   sizeBytes: number;
 }
 
+export const ROLES = ["admin", "reviewer"] as const;
+export type Role = (typeof ROLES)[number];
+
+export const REVIEW_DECISIONS = ["PROCEED_ORDINARY_CHECKS", "REQUEST_RETRY", "STANDARD_REVIEW", "ESCALATE"] as const;
+export type ReviewDecision = (typeof REVIEW_DECISIONS)[number];
+
+export const REVIEW_STATUSES = ["NEW", "IN_REVIEW", "DECIDED"] as const;
+export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
+
+export const MAX_NOTE_LENGTH = 500;
+export const MIN_PASSWORD_LENGTH = 10;
+
+export interface User {
+  id: string;
+  email: string;
+  displayName: string;
+  role: Role;
+  active: boolean;
+  createdAt: string;
+}
+
+/** One entry of a claim's append-only audit trail: what a person chose to do next, never a ruling on the claim. */
+export interface Review {
+  id: number;
+  decision: ReviewDecision;
+  note: string;
+  reviewerName: string;
+  createdAt: string;
+}
+
 export interface Claim {
   /** Unique per submission; used for selection and every per-record endpoint. */
   id: string;
@@ -116,6 +146,9 @@ export interface Claim {
   integrity?: Integrity;
   /** Absent when the claim has no extra frames (older claims, still-only path, or frames that failed the check). */
   evidenceFrames?: EvidenceFrame[];
+  /** Backends from before reviews existed omit it; treated as NEW. */
+  reviewStatus: ReviewStatus;
+  latestReview?: Review;
 }
 
 export type TamperResult = "applied" | "unavailable";
@@ -124,6 +157,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    /** The backend's stable machine-readable reason, for example INVALID_CREDENTIALS. */
+    readonly reason?: string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -272,33 +307,169 @@ export function parseClaim(input: unknown): Claim {
     attestationTrust: oneOf(ATTESTATION_TRUSTS)(raw.attestation_trust) ? raw.attestation_trust : undefined,
     integrity: parseIntegrity(raw.integrity),
     evidenceFrames: parseEvidenceFrames(raw.evidence_frames),
+    reviewStatus: oneOf(REVIEW_STATUSES)(raw.review_status) ? raw.review_status : "NEW",
+    latestReview: raw.latest_review === null || raw.latest_review === undefined ? undefined : parseReview(raw.latest_review),
   };
 }
 
-export function parseClaims(input: unknown): Claim[] {
-  if (!Array.isArray(input)) throw new ApiError("Malformed response: expected a list of claims");
-  return input.map(parseClaim);
+export function parseReview(input: unknown): Review {
+  const raw = record(input, "review");
+  return {
+    id: field(raw, "id", isNumber, "a number"),
+    decision: field(raw, "decision", oneOf(REVIEW_DECISIONS), "a known decision"),
+    note: field(raw, "note", isString, "a string"),
+    reviewerName: field(raw, "reviewer_name", isString, "a string"),
+    createdAt: field(raw, "created_at_utc", isString, "a string"),
+  };
 }
 
-async function send(path: string, init: RequestInit): Promise<Response> {
+export function parseUser(input: unknown): User {
+  const raw = record(input, "user");
+  return {
+    id: field(raw, "id", isString, "a string"),
+    email: field(raw, "email", isString, "a string"),
+    displayName: field(raw, "display_name", isString, "a string"),
+    role: field(raw, "role", oneOf(ROLES), "a known role"),
+    active: field(raw, "active", isBoolean, "a boolean"),
+    createdAt: field(raw, "created_at_utc", isString, "a string"),
+  };
+}
+
+function parseList<T>(input: unknown, parse: (item: unknown) => T, what: string): T[] {
+  if (!Array.isArray(input)) throw new ApiError(`Malformed response: expected a list of ${what}`);
+  return input.map(parse);
+}
+
+export function parseClaims(input: unknown): Claim[] {
+  return parseList(input, parseClaim, "claims");
+}
+
+// --- transport: cookie session + CSRF header; this file is the only one that knows about either ---
+
+const CSRF_HEADER = { "X-Requested-With": "vixion-console" };
+
+let onSessionEnded: (() => void) | null = null;
+
+/** Called when an authenticated request is answered 401 (the session expired or was ended elsewhere). */
+export function setSessionEndedHandler(handler: (() => void) | null): void {
+  onSessionEnded = handler;
+}
+
+interface CallOptions {
+  method?: "GET" | "POST" | "PATCH";
+  body?: unknown;
+  signal?: AbortSignal;
+  /** False for calls where a 401 is an expected answer (checking for a session, signing in). */
+  expectSession?: boolean;
+}
+
+async function call(path: string, { method = "GET", body, signal, expectSession = true }: CallOptions = {}): Promise<Response> {
+  const init: RequestInit = { method, signal, cache: "no-store", credentials: "include" };
+  // Only state-changing requests carry the custom header, so reads stay simple CORS requests.
+  if (method !== "GET") {
+    init.headers = body === undefined ? CSRF_HEADER : { ...CSRF_HEADER, "Content-Type": "application/json" };
+    if (body !== undefined) init.body = JSON.stringify(body);
+  }
+  let response: Response;
   try {
-    return await fetch(`${BASE_URL}${path}`, init);
+    response = await fetch(`${BASE_URL}${path}`, init);
   } catch {
     throw new ApiError(`Cannot reach the verifier at ${BASE_URL}`);
   }
+  if (response.status === 401 && expectSession) onSessionEnded?.();
+  return response;
+}
+
+async function problem(response: Response, fallback: string): Promise<ApiError> {
+  if (response.status === 401) return new ApiError("Your session has ended. Sign in again.", 401, "NOT_AUTHENTICATED");
+  let detail: unknown;
+  let reason: unknown;
+  try {
+    const body: unknown = await response.json();
+    if (isRecord(body)) ({ detail, reason } = body);
+  } catch {
+    // No JSON body: use the fallback text.
+  }
+  return new ApiError(isString(detail) ? detail : fallback, response.status, isString(reason) ? reason : undefined);
+}
+
+async function json(response: Response, fallback: string): Promise<unknown> {
+  if (!response.ok) throw await problem(response, fallback);
+  return response.json();
 }
 
 export async function fetchClaims(signal?: AbortSignal): Promise<Claim[]> {
-  const response = await send(claimsPath, { signal, cache: "no-store" });
-  if (!response.ok) throw new ApiError(`Verifier returned HTTP ${response.status}`, response.status);
-  return parseClaims(await response.json());
+  const response = await call(`${claimsPath}?limit=500`, { signal });
+  return parseClaims(await json(response, `Verifier returned HTTP ${response.status}`));
 }
 
-/** Demo-only: flips one byte of the stored telemetry, then the backend re-verifies. */
+/** Demo-only, admin-only: flips one byte of the stored telemetry, then the backend re-verifies. */
 export async function tamperClaim(id: string): Promise<TamperResult> {
-  const response = await send(`${claimsPath}/${encodeURIComponent(id)}/tamper`, { method: "POST" });
+  const response = await call(`${claimsPath}/${encodeURIComponent(id)}/tamper`, { method: "POST" });
   if (response.status === 404) return "unavailable";
   if (response.status === 409) throw new ApiError("This claim was already tampered; one use per claim", 409);
-  if (!response.ok) throw new ApiError(`Tamper request failed with HTTP ${response.status}`, response.status);
+  if (!response.ok) throw await problem(response, `Tamper request failed with HTTP ${response.status}`);
   return "applied";
+}
+
+export async function fetchReviews(claimId: string, signal?: AbortSignal): Promise<Review[]> {
+  const response = await call(`${claimsPath}/${encodeURIComponent(claimId)}/reviews`, { signal });
+  return parseList(await json(response, "The audit trail could not be loaded"), parseReview, "reviews");
+}
+
+export async function addReview(claimId: string, decision: ReviewDecision, note: string): Promise<Review> {
+  const response = await call(`${claimsPath}/${encodeURIComponent(claimId)}/reviews`, { method: "POST", body: { decision, note } });
+  return parseReview(await json(response, "The decision could not be saved"));
+}
+
+// --- session ---
+
+/** The signed-in user, or null when there is no valid session. */
+export async function fetchMe(signal?: AbortSignal): Promise<User | null> {
+  const response = await call("/api/v1/auth/me", { signal, expectSession: false });
+  if (response.status === 401) return null;
+  return parseUser(await json(response, `Verifier returned HTTP ${response.status}`));
+}
+
+export async function login(email: string, password: string): Promise<User> {
+  const response = await call("/api/v1/auth/login", { method: "POST", body: { email, password }, expectSession: false });
+  if (response.status === 401) throw new ApiError("The email or password is not correct.", 401, "INVALID_CREDENTIALS");
+  if (response.status === 429) {
+    const wait = Number(response.headers?.get("Retry-After"));
+    const when = Number.isFinite(wait) && wait > 0 ? ` Try again in ${wait} seconds.` : " Try again later.";
+    throw new ApiError(`Too many sign-in attempts.${when}`, 429, "RATE_LIMITED");
+  }
+  return parseUser(await json(response, `Sign-in failed with HTTP ${response.status}`));
+}
+
+export async function logout(): Promise<void> {
+  const response = await call("/api/v1/auth/logout", { method: "POST", expectSession: false });
+  if (!response.ok && response.status !== 401) throw await problem(response, "Sign-out failed");
+}
+
+// --- team (admin) ---
+
+export async function fetchUsers(signal?: AbortSignal): Promise<User[]> {
+  const response = await call("/api/v1/users", { signal });
+  return parseList(await json(response, "The team list could not be loaded"), parseUser, "users");
+}
+
+export interface NewUser {
+  email: string;
+  displayName: string;
+  role: Role;
+  password: string;
+}
+
+export async function createUser(user: NewUser): Promise<User> {
+  const body = { email: user.email, display_name: user.displayName, role: user.role, password: user.password };
+  const response = await call("/api/v1/users", { method: "POST", body });
+  if (response.status === 422) throw new ApiError(`Check the email address and name. The password needs at least ${MIN_PASSWORD_LENGTH} characters.`, 422);
+  return parseUser(await json(response, "The user could not be created"));
+}
+
+export async function updateUser(id: string, change: { active?: boolean; password?: string }): Promise<User> {
+  const response = await call(`/api/v1/users/${encodeURIComponent(id)}`, { method: "PATCH", body: change });
+  if (response.status === 422) throw new ApiError(`The change was not accepted. A password needs at least ${MIN_PASSWORD_LENGTH} characters.`, 422);
+  return parseUser(await json(response, "The user could not be updated"));
 }
