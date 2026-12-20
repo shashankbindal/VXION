@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: vixion-backend
+    runtime: docker
+    plan: starter
+    rootDir: backend-verifier
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /openapi.json
+
+    disk:
+      name: vixion-data
+      mountPath: /var/data
+      sizeGB: 1
+
+    envVars:
+      - key: VIXION_DB_PATH
+        value: /var/data/vixion.db
+      - key: VIXION_CORS_ORIGINS
+        value: '["https://vixion.buildsbyshashank.tech"]'
+      - key: VIXION_DEMO
+        value: "false"
