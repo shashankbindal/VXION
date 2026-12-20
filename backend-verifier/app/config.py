@@ -9,6 +9,12 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="VIXION_")
 
     demo: bool = False
+    # Demo mode only: a separate reviewer account whose credentials GET /api/v1/auth/demo shows on the sign-in page.
+    # Both must be set (never committed; scripts/serve-lan.ps1 generates the password locally). Never an admin account.
+    demo_login_email: str | None = None
+    demo_login_password: str | None = None
+    bootstrap_admin_email: str | None = None
+    bootstrap_admin_password: str | None = None
     db_path: Path = Path("data/vixion.db")
     cors_origins: list[str] = ["http://localhost:3000"]
     challenge_ttl_seconds: int = 300
@@ -29,3 +35,20 @@ class Settings(BaseSettings):
     login_max_failures_per_email: int = 5
     login_max_failures_per_ip: int = 20
     login_window_seconds: int = 900
+
+    @property
+    def demo_login(self) -> tuple[str, str] | None:
+        """The (email, password) of the public demo account, only in demo mode with both values set."""
+        if self.demo and self.demo_login_email and self.demo_login_password:
+            return self.demo_login_email, self.demo_login_password
+        return None
+
+    @property
+    def bootstrap_admin(self) -> tuple[str, str] | None:
+        """Credentials for creating the first admin, without resetting an existing admin."""
+        email, password = self.bootstrap_admin_email, self.bootstrap_admin_password
+        if email is None and password is None:
+            return None
+        if not email or not password:
+            raise ValueError("VIXION_BOOTSTRAP_ADMIN_EMAIL and VIXION_BOOTSTRAP_ADMIN_PASSWORD must both be set")
+        return email, password

@@ -216,6 +216,30 @@
                 }
             }
         },
+        "/api/v1/auth/demo": {
+            "get": {
+                "tags": [
+                    "auth"
+                ],
+                "summary": "DEMO ONLY: the public demo reviewer's credentials (404 unless VIXION_DEMO=1 and the demo account is configured)",
+                "operationId": "demo_login_api_v1_auth_demo_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DemoLogin"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not in demo mode, or no demo account configured."
+                    }
+                }
+            }
+        },
         "/api/v1/auth/me": {
             "get": {
                 "tags": [
@@ -821,7 +845,7 @@
         },
         "/api/v1/claims/{claim_row_id}/tamper": {
             "post": {
-                "summary": "DEMO ONLY, admin only: flip one telemetry byte and re-verify",
+                "summary": "DEMO ONLY, any signed-in user: flip one telemetry byte and re-verify",
                 "description": "Demo-only; mounted only when VIXION_DEMO=1. Corrupts the stored telemetry.",
                 "operationId": "tamper_claim_api_v1_claims__claim_row_id__tamper_post",
                 "parameters": [
@@ -1190,6 +1214,29 @@
                     "password"
                 ],
                 "title": "CreateUserRequest"
+            },
+            "DemoLogin": {
+                "properties": {
+                    "email": {
+                        "type": "string",
+                        "title": "Email"
+                    },
+                    "password": {
+                        "type": "string",
+                        "title": "Password"
+                    },
+                    "note": {
+                        "type": "string",
+                        "title": "Note"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "email",
+                    "password",
+                    "note"
+                ],
+                "title": "DemoLogin"
             },
             "ErrorBody": {
                 "properties": {

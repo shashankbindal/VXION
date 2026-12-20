@@ -18,4 +18,12 @@ services:
       - key: VIXION_CORS_ORIGINS
         value: '["https://vixion.buildsbyshashank.tech"]'
       - key: VIXION_DEMO
-        value: "false"
+        sync: false
+      - key: VIXION_BOOTSTRAP_ADMIN_EMAIL
+        sync: false
+      - key: VIXION_BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
+      - key: VIXION_DEMO_LOGIN_EMAIL
+        sync: false
+      - key: VIXION_DEMO_LOGIN_PASSWORD
+        sync: false

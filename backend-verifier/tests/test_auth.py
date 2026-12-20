@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.auth import CSRF_HEADER, CSRF_VALUE, SESSION_COOKIE, hash_password, token_hash, verify_password
 from app.config import Settings
+from app.schemas import Role
 from app.main import create_app
 from tests.conftest import make_user, request_nonce, sign_in, sign_in_as_admin
 from tests.device import Device
@@ -186,12 +187,11 @@ def test_cors_allows_credentials_for_the_configured_origin_only(client):
 # --- roles and team management ---
 
 
-def test_reviewer_cannot_manage_users_or_tamper(client, reviewer, device):
+def test_reviewer_cannot_manage_users(client, reviewer, device):
     cid = claim_id(client, device)
     assert reviewer.get("/api/v1/users").status_code == 403
     assert reviewer.post("/api/v1/users", json={"email": "x@example.test", "display_name": "X", "role": "admin", "password": NEW_PASSWORD}).status_code == 403
     assert reviewer.patch("/api/v1/users/anything", json={"active": False}).json()["reason"] == "FORBIDDEN"
-    assert reviewer.post(f"/api/v1/claims/{cid}/tamper").status_code == 403
     assert reviewer.get(f"/api/v1/claims/{cid}").status_code == 200  # but reading claims is allowed
 
 
@@ -297,6 +297,64 @@ def test_a_database_from_before_sign_in_upgrades_in_place(tmp_path, clock):
         assert sign_in_as_admin(upgraded).get("/api/v1/claims").json() == []
 
 
+def test_bootstrap_admin_is_created_from_startup_settings_only_when_no_admin_exists(tmp_path, clock):
+    path = tmp_path / "bootstrap.db"
+    seed_settings = Settings(
+        db_path=path,
+        scrypt_n=2**4,
+        bootstrap_admin_email="owner@example.test",
+        bootstrap_admin_password=NEW_PASSWORD,
+    )
+    with TestClient(create_app(seed_settings, clock)) as browser:
+        assert sign_in(browser, "owner@example.test", NEW_PASSWORD).status_code == 200
+        assert browser.app.state.auth.list_users()[0].role is Role.ADMIN
+
+    replacement_settings = Settings(
+        db_path=path,
+        scrypt_n=2**4,
+        bootstrap_admin_email="owner@example.test",
+        bootstrap_admin_password="another-strong-password",
+    )
+    with TestClient(create_app(replacement_settings, clock)) as browser:
+        assert sign_in(browser, "owner@example.test", NEW_PASSWORD).status_code == 200
+        assert sign_in(browser, "owner@example.test", "another-strong-password").status_code == 401
+        assert len(browser.app.state.auth.list_users()) == 1
+
+
+def test_bootstrap_admin_can_be_added_after_demo_reviewer_without_resetting_either(tmp_path, clock):
+    path = tmp_path / "demo-and-admin.db"
+    with TestClient(create_app(Settings(
+        db_path=path,
+        demo=True,
+        demo_login_email=DEMO_EMAIL,
+        demo_login_password=NEW_PASSWORD,
+        scrypt_n=2**4,
+    ), clock)):
+        pass
+
+    with TestClient(create_app(Settings(
+        db_path=path,
+        demo=True,
+        demo_login_email=DEMO_EMAIL,
+        demo_login_password=NEW_PASSWORD,
+        bootstrap_admin_email="owner@example.test",
+        bootstrap_admin_password="another-strong-password",
+        scrypt_n=2**4,
+    ), clock)) as browser:
+        assert sign_in(browser, "owner@example.test", "another-strong-password").status_code == 200
+        assert sign_in(browser, DEMO_EMAIL, NEW_PASSWORD).status_code == 200
+        assert {user.role for user in browser.app.state.auth.list_users()} == {Role.ADMIN, Role.REVIEWER}
+
+
+def test_bootstrap_admin_requires_both_credentials(tmp_path, clock):
+    app = create_app(
+        Settings(db_path=tmp_path / "incomplete.db", bootstrap_admin_email="owner@example.test"),
+        clock,
+    )
+    with pytest.raises(ValueError, match="must both be set"), TestClient(app):
+        pass
+
+
 # --- first-run CLI ---
 
 
@@ -330,3 +388,101 @@ def test_create_command_reads_the_password_from_the_environment(tmp_path, monkey
     assert users.main(["create", "--email", "o@example.test", "--name", "Owner", "--role", "admin"]) == 1  # duplicate
     monkeypatch.setenv(users.PASSWORD_ENV, "short")
     assert users.main(["create", "--email", "p@example.test", "--name", "P"]) == 1
+
+
+# --- demo account (demo mode only) ---
+
+DEMO_EMAIL = "demo@vixion.local"
+
+
+def demo_app(tmp_path, clock, **overrides):
+    settings = dict(db_path=tmp_path / "d.db", demo=True, scrypt_n=2**4, demo_login_email=DEMO_EMAIL, demo_login_password=NEW_PASSWORD)
+    return create_app(Settings(**{**settings, **overrides}), clock)
+
+
+def test_demo_endpoint_returns_credentials_only_in_demo_mode_with_env_set(tmp_path, clock):
+    with TestClient(demo_app(tmp_path, clock)) as browser:
+        response = browser.get("/api/v1/auth/demo")  # no session, no CSRF header
+        assert response.status_code == 200
+        assert response.json()["email"] == DEMO_EMAIL and response.json()["password"] == NEW_PASSWORD
+        assert response.json()["note"] and "set-cookie" not in response.headers
+    for name, overrides in {
+        "demo off": {"demo": False},
+        "no email": {"demo_login_email": None},
+        "no password": {"demo_login_password": None},
+    }.items():
+        with TestClient(demo_app(tmp_path, clock, **overrides)) as other:
+            assert other.get("/api/v1/auth/demo").status_code == 404, name
+    with TestClient(create_app(Settings(db_path=tmp_path / "e.db", scrypt_n=2**4), clock)) as plain:
+        assert plain.get("/api/v1/auth/demo").status_code == 404
+
+
+def test_demo_account_signs_in_as_a_reviewer_without_admin_rights(tmp_path, clock, device):
+    with TestClient(demo_app(tmp_path, clock)) as browser:
+        assert sign_in(browser, DEMO_EMAIL, NEW_PASSWORD).json()["role"] == "reviewer"
+        browser.headers.update(CSRF)
+        assert browser.get("/api/v1/users").status_code == 403
+        body = {"email": "x@example.test", "display_name": "X", "role": "admin", "password": NEW_PASSWORD}
+        assert browser.post("/api/v1/users", json=body).status_code == 403
+        assert browser.get("/api/v1/claims").status_code == 200
+
+
+def test_demo_user_is_refreshed_on_every_start(tmp_path, clock):
+    with TestClient(demo_app(tmp_path, clock, demo_login_password="first-demo-password")):
+        pass
+    with TestClient(demo_app(tmp_path, clock, demo_login_password="second-demo-password")) as browser:
+        assert sign_in(browser, DEMO_EMAIL, "first-demo-password").status_code == 401
+        assert sign_in(browser, DEMO_EMAIL, "second-demo-password").status_code == 200
+        auth = browser.app.state.auth
+        admin = auth.create_user("root@example.test", "Root", Role.ADMIN, NEW_PASSWORD)
+        auth.set_active(auth.list_users()[0].id if auth.list_users()[0].id != admin.id else auth.list_users()[1].id, False, admin)
+    with TestClient(demo_app(tmp_path, clock, demo_login_password="second-demo-password")) as browser:  # re-activated
+        assert sign_in(browser, DEMO_EMAIL, "second-demo-password").status_code == 200
+
+
+def test_demo_email_cannot_take_over_an_admin(tmp_path, clock):
+    from app.auth import UserError
+
+    from app.auth import AuthService
+    from app.store import Store
+
+    with TestClient(demo_app(tmp_path, clock, demo_login_email="boss@example.test")):
+        pass
+    auth = AuthService(Store(tmp_path / "d.db"), Settings(scrypt_n=2**4), lambda: 1.0)
+    auth.create_user("root@example.test", "Root", Role.ADMIN, NEW_PASSWORD)
+    with pytest.raises(UserError):
+        auth.ensure_demo_user("root@example.test", "another-password-1")
+
+
+def test_tamper_is_open_to_any_signed_in_user_in_demo_mode_and_absent_otherwise(tmp_path, clock, device):
+    with TestClient(demo_app(tmp_path, clock)) as browser:
+        assert browser.post("/api/v1/claims/x/tamper", headers=CSRF).status_code == 401
+        assert sign_in(browser, DEMO_EMAIL, NEW_PASSWORD).status_code == 200
+        browser.headers.update(CSRF)
+        cid = claim_id(browser, device)
+        assert browser.post(f"/api/v1/claims/{cid}/tamper").status_code == 200
+        assert browser.post(f"/api/v1/claims/{cid}/tamper").status_code == 409
+    plain = create_app(Settings(db_path=tmp_path / "n.db", scrypt_n=2**4), clock)
+    with TestClient(plain) as browser:
+        email, password = make_user(browser, Role.ADMIN, "a@example.test")
+        assert sign_in(browser, email, password).status_code == 200
+        browser.headers.update(CSRF)
+        assert browser.post("/api/v1/claims/x/tamper").status_code == 404  # route not mounted outside demo mode
+
+
+def test_demo_user_command(tmp_path, monkeypatch, capsys):
+    from app import users
+
+    monkeypatch.setenv("VIXION_DB_PATH", str(tmp_path / "cli.db"))
+    monkeypatch.setenv("VIXION_SCRYPT_N", "16")
+    assert users.main(["demo-user"]) == 0  # not in demo mode: nothing created
+    assert "nothing done" in capsys.readouterr().out
+    monkeypatch.setenv("VIXION_DEMO", "1")
+    monkeypatch.setenv("VIXION_DEMO_LOGIN_EMAIL", DEMO_EMAIL)
+    monkeypatch.setenv("VIXION_DEMO_LOGIN_PASSWORD", NEW_PASSWORD)
+    assert users.main(["demo-user"]) == 0
+    monkeypatch.setenv("VIXION_DEMO_LOGIN_PASSWORD", "changed-demo-password")
+    assert users.main(["demo-user"]) == 0  # idempotent: resets the password
+    assert NEW_PASSWORD not in capsys.readouterr().out
+    with TestClient(create_app(Settings(db_path=tmp_path / "cli.db", scrypt_n=16))) as browser:
+        assert sign_in(browser, DEMO_EMAIL, "changed-demo-password").status_code == 200

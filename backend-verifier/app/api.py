@@ -27,6 +27,7 @@ from app.schemas import (
     ChallengeResponse,
     ClaimRecord,
     CreateUserRequest,
+    DemoLogin,
     ErrorBody,
     LoginRequest,
     ReviewRecord,
@@ -58,7 +59,7 @@ router = APIRouter(prefix="/api/v1")  # device-facing, unauthenticated by design
 auth_router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 merchant_router = APIRouter(prefix="/api/v1", dependencies=[Depends(current_user)], responses=AUTH_RESPONSES)
 admin_router = APIRouter(prefix="/api/v1", dependencies=[Depends(admin_user)], tags=["users"], responses=AUTH_RESPONSES)
-demo_router = APIRouter(prefix="/api/v1", dependencies=[Depends(admin_user)], responses=AUTH_RESPONSES)
+demo_router = APIRouter(prefix="/api/v1", dependencies=[Depends(current_user)], responses=AUTH_RESPONSES)  # mounted only in demo mode
 
 
 @router.post("/challenge", response_model=ChallengeResponse, responses=ABUSE_RESPONSES)
@@ -101,6 +102,22 @@ def logout(request: Request, auth: Auth) -> Response:
     response = Response(status_code=204)
     response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="lax", secure=request.url.scheme == "https")
     return response
+
+
+@auth_router.get(
+    "/demo",
+    response_model=DemoLogin,
+    responses={404: {"description": "Not in demo mode, or no demo account configured."}},
+    summary="DEMO ONLY: the public demo reviewer's credentials (404 unless VIXION_DEMO=1 and the demo account is configured)",
+)
+def demo_login(request: Request) -> DemoLogin:
+    login = request.app.state.demo_login
+    if login is None:
+        raise HTTPException(404, "not found")
+    return DemoLogin(
+        email=login[0], password=login[1],
+        note="Demo workspace for evaluation. This account can review claims but not manage users. Do not enter real customer data.",
+    )
 
 
 @auth_router.get("/me", response_model=UserRecord, responses={401: AUTH_RESPONSES[401]}, summary="The signed-in user")
@@ -204,7 +221,7 @@ def list_reviews(claim_row_id: str, service: Service) -> list[ReviewRecord]:
         raise HTTPException(404, "claim not found") from None
 
 
-@demo_router.post("/claims/{claim_row_id}/tamper", response_model=ClaimRecord, summary="DEMO ONLY, admin only: flip one telemetry byte and re-verify")
+@demo_router.post("/claims/{claim_row_id}/tamper", response_model=ClaimRecord, summary="DEMO ONLY, any signed-in user: flip one telemetry byte and re-verify")
 def tamper_claim(claim_row_id: str, service: Service) -> ClaimRecord:
     """Demo-only; mounted only when VIXION_DEMO=1. Corrupts the stored telemetry."""
     try:

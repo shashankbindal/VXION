@@ -26,6 +26,11 @@ def create_app(settings: Settings | None = None, clock: Callable[[], float] = ti
         store = Store(settings.db_path)
         app.state.service = VerifierService(store, settings, clock)
         app.state.auth = AuthService(store, settings, clock)
+        if bootstrap_admin := settings.bootstrap_admin:
+            app.state.auth.ensure_bootstrap_admin(*bootstrap_admin)
+        if demo_login := settings.demo_login:
+            app.state.auth.ensure_demo_user(*demo_login)
+        app.state.demo_login = demo_login
         yield
 
     app = FastAPI(title="VIXION Backend Verifier", version="1.0.0", lifespan=lifespan)

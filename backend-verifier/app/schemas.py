@@ -194,6 +194,12 @@ class LoginRequest(BaseModel):
     password: str = Field(max_length=MAX_PASSWORD_LENGTH)
 
 
+class DemoLogin(BaseModel):
+    email: str
+    password: str
+    note: str
+
+
 class UserRecord(BaseModel):
     id: str
     email: str

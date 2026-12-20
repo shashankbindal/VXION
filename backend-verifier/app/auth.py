@@ -175,6 +175,30 @@ class AuthService:
         log.info("user created id=%s role=%s", user_id, role)
         return self.get_user(user_id)  # type: ignore[return-value]
 
+    def ensure_demo_user(self, email: str, password: str) -> User:
+        """Idempotent: create the demo reviewer, or reset its password and re-activate it, so the shown password works.
+
+        Refuses to touch an existing account that is not a reviewer, so this can never reset a real admin.
+        """
+        email = normalize_email(email)
+        row = self._store.get_user_by_email(email)
+        if row is None:
+            return self.create_user(email, "Demo Reviewer", Role.REVIEWER, password)
+        if Role(row["role"]) is not Role.REVIEWER:
+            raise UserError("the demo account email belongs to a non-reviewer account; choose another email")
+        self._check_password(password)
+        self._store.update_user(row["id"], password_hash=hash_password(password, self._scrypt_n), active=1)
+        self._store.delete_user_sessions(row["id"])
+        log.info("demo user refreshed id=%s", row["id"])
+        return self.get_user(row["id"])  # type: ignore[return-value]
+
+    def ensure_bootstrap_admin(self, email: str, password: str) -> User | None:
+        """Create an admin when none exists; never changes an existing admin or its password."""
+        if any(user.is_admin for user in self.list_users()):
+            log.info("bootstrap admin skipped: an admin already exists")
+            return None
+        return self.create_user(email, "VIXION Admin", Role.ADMIN, password)
+
     def _check_password(self, password: str) -> None:
         if len(password) < PASSWORD_MIN_LENGTH:
             raise UserError(f"password must be at least {PASSWORD_MIN_LENGTH} characters")
