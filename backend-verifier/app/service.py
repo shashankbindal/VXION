@@ -23,6 +23,10 @@ from app.schemas import (
     IntegrityStep,
     MAX_EVIDENCE_FRAMES,
     Reason,
+    ReviewDecision,
+    ReviewRecord,
+    ReviewRequest,
+    ReviewStatus,
     StepId,
     StepStatus,
     VerifyRequest,
@@ -184,12 +188,26 @@ class VerifierService:
 
     def get(self, row_id: str) -> ClaimRecord:
         row = self._require(row_id)
-        return _to_record(row, self._store.frame_infos([row_id]).get(row_id, []))
+        latest = self._store.latest_reviews([row_id]).get(row_id)
+        return _to_record(row, self._store.frame_infos([row_id]).get(row_id, []), latest)
 
     def list_claims(self, limit: int) -> list[ClaimRecord]:
         rows = self._store.list_claims(limit)
-        frames = self._store.frame_infos([row["id"] for row in rows]) if rows else {}
-        return [_to_record(row, frames.get(row["id"], [])) for row in rows]
+        ids = [row["id"] for row in rows]
+        frames = self._store.frame_infos(ids) if rows else {}
+        latest = self._store.latest_reviews(ids)
+        return [_to_record(row, frames.get(row["id"], []), latest.get(row["id"])) for row in rows]
+
+    def add_review(self, row_id: str, user_id: str, req: ReviewRequest) -> ReviewRecord:
+        """Appends a human decision to the claim's audit trail; the verdict itself is never changed."""
+        self._require(row_id)
+        review_id = self._store.add_review(row_id, user_id, req.decision.value, req.note.strip(), self._clock())
+        return next(r for r in self.reviews(row_id) if r.id == review_id)
+
+    def reviews(self, row_id: str) -> list[ReviewRecord]:
+        """Newest first."""
+        self._require(row_id)
+        return [_to_review(r) for r in self._store.list_reviews(row_id)]
 
     def image(self, row_id: str) -> bytes:
         return self._require(row_id)["keyframe"]
@@ -336,7 +354,22 @@ def _attestation_trust(
     return AttestationTrust.TRUSTED if anchor is Anchor.ANCHORED else AttestationTrust.UNANCHORED
 
 
-def _to_record(row: sqlite3.Row, frames: list[sqlite3.Row]) -> ClaimRecord:
+_IN_REVIEW = {ReviewDecision.STANDARD_REVIEW, ReviewDecision.ESCALATE}
+
+
+def _to_review(row: sqlite3.Row) -> ReviewRecord:
+    return ReviewRecord(
+        id=row["id"],
+        claim_row_id=row["claim_row_id"],
+        decision=row["decision"],
+        note=row["note"],
+        reviewer_id=row["user_id"],
+        reviewer_name=row["reviewer_name"] or "Removed user",
+        created_at_utc=iso_utc(row["created_at"]),
+    )
+
+
+def _to_record(row: sqlite3.Row, frames: list[sqlite3.Row], latest_review: sqlite3.Row | None) -> ClaimRecord:
     level = row["attestation_security_level"]
     match = row["attestation_challenge_match"]
     integrity = IntegrityRecord.model_validate_json(row["integrity"]) if row["integrity"] else None
@@ -373,4 +406,12 @@ def _to_record(row: sqlite3.Row, frames: list[sqlite3.Row]) -> ClaimRecord:
             for f in frames
         ]
         or None,
+        review_status=_review_status(latest_review),
+        latest_review=None if latest_review is None else _to_review(latest_review),
     )
+
+
+def _review_status(latest: sqlite3.Row | None) -> ReviewStatus:
+    if latest is None:
+        return ReviewStatus.NEW
+    return ReviewStatus.IN_REVIEW if ReviewDecision(latest["decision"]) in _IN_REVIEW else ReviewStatus.DECIDED

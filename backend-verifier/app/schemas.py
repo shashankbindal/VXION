@@ -169,6 +169,90 @@ class ErrorBody(BaseModel):
     reason: Literal["MALFORMED_REQUEST", "REQUEST_TOO_LARGE", "RATE_LIMITED"]
 
 
+class AuthErrorBody(BaseModel):
+    """Body of authentication, authorisation, CSRF and login-throttle rejections."""
+
+    detail: str
+    reason: Literal["NOT_AUTHENTICATED", "FORBIDDEN", "CSRF_REJECTED", "INVALID_CREDENTIALS", "RATE_LIMITED", "CONFLICT"]
+
+
+class Role(StrEnum):
+    ADMIN = "admin"
+    REVIEWER = "reviewer"
+
+
+EMAIL_PATTERN = r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s.]{2,}$"
+PASSWORD_MIN_LENGTH = 10
+MAX_PASSWORD_LENGTH = 256  # bounds scrypt work per request
+MAX_NOTE_LENGTH = 500
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(max_length=320)
+    password: str = Field(max_length=MAX_PASSWORD_LENGTH)
+
+
+class UserRecord(BaseModel):
+    id: str
+    email: str
+    display_name: str
+    role: Role
+    active: bool
+    created_at_utc: str
+
+
+class CreateUserRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(pattern=EMAIL_PATTERN)
+    display_name: str = Field(min_length=1, max_length=80)
+    role: Role
+    password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=MAX_PASSWORD_LENGTH, description="Temporary password.")
+
+
+class UpdateUserRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    active: bool | None = Field(default=None, description="false deactivates the user and ends their sessions.")
+    password: str | None = Field(
+        default=None, min_length=PASSWORD_MIN_LENGTH, max_length=MAX_PASSWORD_LENGTH, description="Reset the password; ends the user's sessions."
+    )
+
+
+class ReviewDecision(StrEnum):
+    """What the human reviewer chose to do next. Never a statement that a claim is genuine or fraudulent."""
+
+    PROCEED_ORDINARY_CHECKS = "PROCEED_ORDINARY_CHECKS"
+    REQUEST_RETRY = "REQUEST_RETRY"
+    STANDARD_REVIEW = "STANDARD_REVIEW"
+    ESCALATE = "ESCALATE"
+
+
+class ReviewStatus(StrEnum):
+    NEW = "NEW"
+    IN_REVIEW = "IN_REVIEW"
+    DECIDED = "DECIDED"
+
+
+class ReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: ReviewDecision
+    note: str = Field(default="", max_length=MAX_NOTE_LENGTH)
+
+
+class ReviewRecord(BaseModel):
+    id: int
+    claim_row_id: str
+    decision: ReviewDecision
+    note: str
+    reviewer_id: str
+    reviewer_name: str
+    created_at_utc: str
+
+
 class ClaimRecord(BaseModel):
     id: str
     claim_id: str
@@ -200,6 +284,12 @@ class ClaimRecord(BaseModel):
     evidence_frames: list[EvidenceFrameInfo] | None = Field(
         default=None, description="Extra frames from the same sweep; null when there are none (or the check failed)."
     )
+    review_status: ReviewStatus = Field(
+        default=ReviewStatus.NEW,
+        description="Derived from the latest review: NEW (none), IN_REVIEW (STANDARD_REVIEW or ESCALATE), "
+        "DECIDED (PROCEED_ORDINARY_CHECKS or REQUEST_RETRY).",
+    )
+    latest_review: ReviewRecord | None = None
 
 
 def iso_utc(epoch: float) -> str:

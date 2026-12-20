@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from app.canonical import canonical_json
 from app.config import Settings
 from app.main import create_app
-from tests.conftest import request_nonce
+from tests.conftest import request_nonce, sign_in_as_admin
 from tests.device import JPEG, Device, root_pem
 
 URL = "/api/v1/verify"
@@ -21,8 +21,8 @@ URL = "/api/v1/verify"
 
 @contextmanager
 def make_client(tmp_path, clock, **settings):
-    with TestClient(create_app(Settings(db_path=tmp_path / "t.db", demo=True, **settings), clock)) as c:
-        yield c
+    with TestClient(create_app(Settings(db_path=tmp_path / "t.db", demo=True, scrypt_n=2**4, **settings), clock)) as c:
+        yield sign_in_as_admin(c)
 
 
 def verify(client, payload):
@@ -270,10 +270,11 @@ def test_max_size_keyframe_fits_the_default_body_limit(client, device):
 
 
 def test_rate_limit_per_ip_with_sliding_window(tmp_path, clock):
-    app = create_app(Settings(db_path=tmp_path / "r.db", rate_limit_requests=3, rate_limit_window_seconds=60), clock)
+    app = create_app(Settings(db_path=tmp_path / "r.db", rate_limit_requests=3, rate_limit_window_seconds=60, scrypt_n=2**4), clock)
     body = {"claim_id": "CLM-1", "order_value_inr": 5}
     with TestClient(app, client=("10.0.0.1", 1)) as first, TestClient(app, client=("10.0.0.2", 1)) as second:
-        assert [first.post("/api/v1/challenge", json=body).status_code for _ in range(3)] == [200] * 3
+        sign_in_as_admin(first)  # sign-in is a POST too, so it uses one of the three
+        assert [first.post("/api/v1/challenge", json=body).status_code for _ in range(2)] == [200] * 2
         blocked = first.post("/api/v1/challenge", json=body)
         assert blocked.status_code == 429 and blocked.json()["reason"] == "RATE_LIMITED"
         assert int(blocked.headers["retry-after"]) >= 1
@@ -290,7 +291,7 @@ def test_rate_limit_can_be_disabled(tmp_path, clock):
 
 
 def test_rejections_carry_cors_headers(tmp_path, clock):
-    with make_client(tmp_path, clock, max_body_bytes=10) as client:
+    with TestClient(create_app(Settings(db_path=tmp_path / "t.db", max_body_bytes=10), clock)) as client:
         response = client.post(URL, content=b"x" * 50, headers={"origin": "http://localhost:3000"})
     assert response.status_code == 413
     assert response.headers["access-control-allow-origin"] == "http://localhost:3000"

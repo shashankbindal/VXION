@@ -47,6 +47,36 @@ CREATE TABLE IF NOT EXISTS claim_frames (
     offset_ms INTEGER NOT NULL,
     PRIMARY KEY (claim_row_id, n)
 );
+CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    display_name TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('admin', 'reviewer')),
+    password_hash TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    expires_at REAL NOT NULL,
+    created_at REAL NOT NULL,
+    user_agent TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
+CREATE TABLE IF NOT EXISTS review_decisions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    claim_row_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    decision TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS reviews_claim ON review_decisions (claim_row_id);
+CREATE TRIGGER IF NOT EXISTS review_decisions_no_update BEFORE UPDATE ON review_decisions
+BEGIN SELECT RAISE(ABORT, 'review decisions are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS review_decisions_no_delete BEFORE DELETE ON review_decisions
+BEGIN SELECT RAISE(ABORT, 'review decisions are append-only'); END;
 """
 
 # Columns added after the first release, applied to databases created before them.
@@ -157,6 +187,99 @@ class Store:
         assignments = ", ".join(f"{key} = :{key}" for key in fields)
         with self._connect() as db:
             db.execute(f"UPDATE claims SET {assignments} WHERE id = :id", {**fields, "id": claim_row_id})
+
+    # --- users, sessions and the review audit trail ---
+
+    def add_user(self, row: dict[str, Any]) -> None:
+        """Raises sqlite3.IntegrityError when the email already exists."""
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO users (id, email, display_name, role, password_hash, active, created_at) "
+                "VALUES (:id, :email, :display_name, :role, :password_hash, 1, :created_at)",
+                row,
+            )
+
+    def get_user_by_email(self, email: str) -> sqlite3.Row | None:
+        with self._connect() as db:
+            return db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+
+    def get_user(self, user_id: str) -> sqlite3.Row | None:
+        with self._connect() as db:
+            return db.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+
+    def list_users(self) -> list[sqlite3.Row]:
+        with self._connect() as db:
+            return db.execute("SELECT * FROM users ORDER BY created_at, rowid").fetchall()
+
+    def count_users(self) -> int:
+        with self._connect() as db:
+            return int(db.execute("SELECT COUNT(*) FROM users").fetchone()[0])
+
+    def count_active_admins(self) -> int:
+        with self._connect() as db:
+            return int(db.execute("SELECT COUNT(*) FROM users WHERE role = 'admin' AND active = 1").fetchone()[0])
+
+    def update_user(self, user_id: str, **fields: Any) -> None:
+        assignments = ", ".join(f"{key} = :{key}" for key in fields)
+        with self._connect() as db:
+            db.execute(f"UPDATE users SET {assignments} WHERE id = :id", {**fields, "id": user_id})
+
+    def add_session(self, token_hash: str, user_id: str, expires_at: float, created_at: float, user_agent: str) -> None:
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO sessions (token_hash, user_id, expires_at, created_at, user_agent) VALUES (?, ?, ?, ?, ?)",
+                (token_hash, user_id, expires_at, created_at, user_agent),
+            )
+
+    def session_user(self, token_hash: str, now: float) -> sqlite3.Row | None:
+        """The active user owning an unexpired session, or None."""
+        with self._connect() as db:
+            return db.execute(
+                "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id "
+                "WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1",
+                (token_hash, now),
+            ).fetchone()
+
+    def delete_session(self, token_hash: str) -> None:
+        with self._connect() as db:
+            db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+
+    def delete_user_sessions(self, user_id: str) -> None:
+        with self._connect() as db:
+            db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+
+    def purge_expired_sessions(self, now: float) -> None:
+        with self._connect() as db:
+            db.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
+
+    def add_review(self, claim_row_id: str, user_id: str, decision: str, note: str, created_at: float) -> int:
+        with self._connect() as db:
+            cur = db.execute(
+                "INSERT INTO review_decisions (claim_row_id, user_id, decision, note, created_at) VALUES (?, ?, ?, ?, ?)",
+                (claim_row_id, user_id, decision, note, created_at),
+            )
+            return int(cur.lastrowid or 0)
+
+    _REVIEW_SELECT = (
+        "SELECT r.id, r.claim_row_id, r.user_id, r.decision, r.note, r.created_at, u.display_name AS reviewer_name "
+        "FROM review_decisions r LEFT JOIN users u ON u.id = r.user_id "
+    )
+
+    def list_reviews(self, claim_row_id: str) -> list[sqlite3.Row]:
+        with self._connect() as db:
+            return db.execute(
+                self._REVIEW_SELECT + "WHERE r.claim_row_id = ? ORDER BY r.created_at DESC, r.id DESC", (claim_row_id,)
+            ).fetchall()
+
+    def latest_reviews(self, claim_row_ids: Sequence[str]) -> dict[str, sqlite3.Row]:
+        if not claim_row_ids:
+            return {}
+        marks = ", ".join("?" * len(claim_row_ids))
+        with self._connect() as db:
+            rows = db.execute(
+                self._REVIEW_SELECT + f"WHERE r.claim_row_id IN ({marks}) ORDER BY r.id", tuple(claim_row_ids)
+            ).fetchall()
+        return {row["claim_row_id"]: row for row in rows}  # later rows overwrite earlier ones
 
 
 def dump_json(value: dict[str, Any] | list[str]) -> str:

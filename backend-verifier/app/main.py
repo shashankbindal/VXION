@@ -11,7 +11,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.abuse import BodyLimitMiddleware, RateLimitMiddleware
-from app.api import demo_router, router
+from app.api import admin_router, auth_router, demo_router, merchant_router, router
+from app.auth import CSRF_HEADER, ApiError, AuthService
 from app.config import Settings
 from app.service import VerifierService
 from app.store import Store
@@ -22,7 +23,9 @@ def create_app(settings: Settings | None = None, clock: Callable[[], float] = ti
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        app.state.service = VerifierService(Store(settings.db_path), settings, clock)
+        store = Store(settings.db_path)
+        app.state.service = VerifierService(store, settings, clock)
+        app.state.auth = AuthService(store, settings, clock)
         yield
 
     app = FastAPI(title="VIXION Backend Verifier", version="1.0.0", lifespan=lifespan)
@@ -32,9 +35,14 @@ def create_app(settings: Settings | None = None, clock: Callable[[], float] = ti
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_credentials=True,  # the session cookie; only valid together with the explicit origins above
+        allow_methods=["GET", "POST", "PATCH"],
+        allow_headers=["Content-Type", CSRF_HEADER],
     )
+
+    @app.exception_handler(ApiError)
+    async def api_error(_: Request, exc: ApiError) -> JSONResponse:
+        return JSONResponse({"detail": exc.detail, "reason": exc.reason}, status_code=exc.status, headers=exc.headers)
 
     @app.exception_handler(RequestValidationError)
     async def malformed_request(_: Request, exc: RequestValidationError) -> JSONResponse:
@@ -44,6 +52,9 @@ def create_app(settings: Settings | None = None, clock: Callable[[], float] = ti
         )
 
     app.include_router(router)
+    app.include_router(auth_router)
+    app.include_router(merchant_router)
+    app.include_router(admin_router)
     if settings.demo:
         app.include_router(demo_router)
     return app

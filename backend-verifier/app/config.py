@@ -19,3 +19,13 @@ class Settings(BaseSettings):
     # POST requests allowed per client IP per window (challenge + verify share it); 0 disables the limit.
     rate_limit_requests: int = 60
     rate_limit_window_seconds: int = 60
+
+    # Merchant sign-in. Sessions are opaque random tokens kept server-side as a SHA-256; the cookie is HttpOnly.
+    session_ttl_seconds: int = 8 * 3600
+    password_min_length: int = 10
+    # scrypt cost (stored per user, so it can be raised later without invalidating existing hashes).
+    scrypt_n: int = 2**15
+    # Failed logins tolerated per email / per client IP inside the window before exponential backoff starts.
+    login_max_failures_per_email: int = 5
+    login_max_failures_per_ip: int = 20
+    login_window_seconds: int = 900

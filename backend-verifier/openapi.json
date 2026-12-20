@@ -121,6 +121,132 @@
                 }
             }
         },
+        "/api/v1/auth/login": {
+            "post": {
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Sign in; sets the HttpOnly session cookie",
+                "operationId": "login_api_v1_auth_login_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LoginRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UserRecord"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Wrong email or password (reason INVALID_CREDENTIALS, deliberately generic).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Role not allowed (FORBIDDEN) or missing CSRF header / JSON type (CSRF_REJECTED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many failed attempts (reason RATE_LIMITED); see Retry-After.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/logout": {
+            "post": {
+                "tags": [
+                    "auth"
+                ],
+                "summary": "End the session and clear the cookie",
+                "operationId": "logout_api_v1_auth_logout_post",
+                "responses": {
+                    "204": {
+                        "description": "Successful Response"
+                    },
+                    "403": {
+                        "description": "Role not allowed (FORBIDDEN) or missing CSRF header / JSON type (CSRF_REJECTED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/me": {
+            "get": {
+                "tags": [
+                    "auth"
+                ],
+                "summary": "The signed-in user",
+                "operationId": "me_api_v1_auth_me_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UserRecord"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No valid session (reason NOT_AUTHENTICATED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/claims": {
             "get": {
                 "summary": "List Claims",
@@ -150,6 +276,26 @@
                                         "$ref": "#/components/schemas/ClaimRecord"
                                     },
                                     "title": "Response List Claims Api V1 Claims Get"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No valid session (reason NOT_AUTHENTICATED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Role not allowed (FORBIDDEN) or missing CSRF header / JSON type (CSRF_REJECTED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
                                 }
                             }
                         }
@@ -193,6 +339,26 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "No valid session (reason NOT_AUTHENTICATED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Role not allowed (FORBIDDEN) or missing CSRF header / JSON type (CSRF_REJECTED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
                     "422": {
                         "description": "Validation Error",
                         "content": {
@@ -226,6 +392,26 @@
                         "description": "Successful Response",
                         "content": {
                             "image/jpeg": {}
+                        }
+                    },
+                    "401": {
+                        "description": "No valid session (reason NOT_AUTHENTICATED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Role not allowed (FORBIDDEN) or missing CSRF header / JSON type (CSRF_REJECTED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
                         }
                     },
                     "422": {
@@ -274,6 +460,352 @@
                             "image/jpeg": {}
                         }
                     },
+                    "401": {
+                        "description": "No valid session (reason NOT_AUTHENTICATED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Role not allowed (FORBIDDEN) or missing CSRF header / JSON type (CSRF_REJECTED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/claims/{claim_row_id}/reviews": {
+            "post": {
+                "summary": "Record the human reviewer's decision (append-only audit trail)",
+                "operationId": "add_review_api_v1_claims__claim_row_id__reviews_post",
+                "parameters": [
+                    {
+                        "name": "claim_row_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Claim Row Id"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReviewRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReviewRecord"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No valid session (reason NOT_AUTHENTICATED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Role not allowed (FORBIDDEN) or missing CSRF header / JSON type (CSRF_REJECTED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "summary": "Audit trail, newest first",
+                "operationId": "list_reviews_api_v1_claims__claim_row_id__reviews_get",
+                "parameters": [
+                    {
+                        "name": "claim_row_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Claim Row Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ReviewRecord"
+                                    },
+                                    "title": "Response List Reviews Api V1 Claims  Claim Row Id  Reviews Get"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No valid session (reason NOT_AUTHENTICATED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Role not allowed (FORBIDDEN) or missing CSRF header / JSON type (CSRF_REJECTED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/users": {
+            "get": {
+                "tags": [
+                    "users"
+                ],
+                "summary": "List Users",
+                "operationId": "list_users_api_v1_users_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "items": {
+                                        "$ref": "#/components/schemas/UserRecord"
+                                    },
+                                    "type": "array",
+                                    "title": "Response List Users Api V1 Users Get"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No valid session (reason NOT_AUTHENTICATED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Role not allowed (FORBIDDEN) or missing CSRF header / JSON type (CSRF_REJECTED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "users"
+                ],
+                "summary": "Create User",
+                "operationId": "create_user_api_v1_users_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateUserRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UserRecord"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No valid session (reason NOT_AUTHENTICATED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Role not allowed (FORBIDDEN) or missing CSRF header / JSON type (CSRF_REJECTED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/users/{user_id}": {
+            "patch": {
+                "tags": [
+                    "users"
+                ],
+                "summary": "Deactivate or reactivate a user, and/or reset their password (ends their sessions)",
+                "operationId": "update_user_api_v1_users__user_id__patch",
+                "parameters": [
+                    {
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "User Id"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UpdateUserRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UserRecord"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No valid session (reason NOT_AUTHENTICATED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Role not allowed (FORBIDDEN) or missing CSRF header / JSON type (CSRF_REJECTED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        },
+                        "description": "Conflict"
+                    },
                     "422": {
                         "description": "Validation Error",
                         "content": {
@@ -289,7 +821,7 @@
         },
         "/api/v1/claims/{claim_row_id}/tamper": {
             "post": {
-                "summary": "DEMO ONLY: flip one telemetry byte and re-verify",
+                "summary": "DEMO ONLY, admin only: flip one telemetry byte and re-verify",
                 "description": "Demo-only; mounted only when VIXION_DEMO=1. Corrupts the stored telemetry.",
                 "operationId": "tamper_claim_api_v1_claims__claim_row_id__tamper_post",
                 "parameters": [
@@ -310,6 +842,26 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ClaimRecord"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No valid session (reason NOT_AUTHENTICATED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Role not allowed (FORBIDDEN) or missing CSRF header / JSON type (CSRF_REJECTED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthErrorBody"
                                 }
                             }
                         }
@@ -341,6 +893,33 @@
                 ],
                 "title": "AttestationTrust",
                 "description": "How far the Key Attestation can be believed. Only TRUSTED means anchored to a configured Google root."
+            },
+            "AuthErrorBody": {
+                "properties": {
+                    "detail": {
+                        "type": "string",
+                        "title": "Detail"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "enum": [
+                            "NOT_AUTHENTICATED",
+                            "FORBIDDEN",
+                            "CSRF_REJECTED",
+                            "INVALID_CREDENTIALS",
+                            "RATE_LIMITED",
+                            "CONFLICT"
+                        ],
+                        "title": "Reason"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "detail",
+                    "reason"
+                ],
+                "title": "AuthErrorBody",
+                "description": "Body of authentication, authorisation, CSRF and login-throttle rejections."
             },
             "CaptureLabel": {
                 "type": "string",
@@ -538,6 +1117,21 @@
                         ],
                         "title": "Evidence Frames",
                         "description": "Extra frames from the same sweep; null when there are none (or the check failed)."
+                    },
+                    "review_status": {
+                        "$ref": "#/components/schemas/ReviewStatus",
+                        "description": "Derived from the latest review: NEW (none), IN_REVIEW (STANDARD_REVIEW or ESCALATE), DECIDED (PROCEED_ORDINARY_CHECKS or REQUEST_RETRY).",
+                        "default": "NEW"
+                    },
+                    "latest_review": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/ReviewRecord"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
                     }
                 },
                 "type": "object",
@@ -562,6 +1156,40 @@
                     "image_url"
                 ],
                 "title": "ClaimRecord"
+            },
+            "CreateUserRequest": {
+                "properties": {
+                    "email": {
+                        "type": "string",
+                        "pattern": "^[^@\\s]{1,64}@[^@\\s]{1,255}\\.[^@\\s.]{2,}$",
+                        "title": "Email"
+                    },
+                    "display_name": {
+                        "type": "string",
+                        "maxLength": 80,
+                        "minLength": 1,
+                        "title": "Display Name"
+                    },
+                    "role": {
+                        "$ref": "#/components/schemas/Role"
+                    },
+                    "password": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "minLength": 10,
+                        "title": "Password",
+                        "description": "Temporary password."
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "email",
+                    "display_name",
+                    "role",
+                    "password"
+                ],
+                "title": "CreateUserRequest"
             },
             "ErrorBody": {
                 "properties": {
@@ -719,6 +1347,27 @@
                 ],
                 "title": "IntegrityStep"
             },
+            "LoginRequest": {
+                "properties": {
+                    "email": {
+                        "type": "string",
+                        "maxLength": 320,
+                        "title": "Email"
+                    },
+                    "password": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "title": "Password"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "email",
+                    "password"
+                ],
+                "title": "LoginRequest"
+            },
             "Reason": {
                 "type": "string",
                 "enum": [
@@ -733,6 +1382,95 @@
                     "TELEMETRY_MISMATCH"
                 ],
                 "title": "Reason"
+            },
+            "ReviewDecision": {
+                "type": "string",
+                "enum": [
+                    "PROCEED_ORDINARY_CHECKS",
+                    "REQUEST_RETRY",
+                    "STANDARD_REVIEW",
+                    "ESCALATE"
+                ],
+                "title": "ReviewDecision",
+                "description": "What the human reviewer chose to do next. Never a statement that a claim is genuine or fraudulent."
+            },
+            "ReviewRecord": {
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "title": "Id"
+                    },
+                    "claim_row_id": {
+                        "type": "string",
+                        "title": "Claim Row Id"
+                    },
+                    "decision": {
+                        "$ref": "#/components/schemas/ReviewDecision"
+                    },
+                    "note": {
+                        "type": "string",
+                        "title": "Note"
+                    },
+                    "reviewer_id": {
+                        "type": "string",
+                        "title": "Reviewer Id"
+                    },
+                    "reviewer_name": {
+                        "type": "string",
+                        "title": "Reviewer Name"
+                    },
+                    "created_at_utc": {
+                        "type": "string",
+                        "title": "Created At Utc"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "id",
+                    "claim_row_id",
+                    "decision",
+                    "note",
+                    "reviewer_id",
+                    "reviewer_name",
+                    "created_at_utc"
+                ],
+                "title": "ReviewRecord"
+            },
+            "ReviewRequest": {
+                "properties": {
+                    "decision": {
+                        "$ref": "#/components/schemas/ReviewDecision"
+                    },
+                    "note": {
+                        "type": "string",
+                        "maxLength": 500,
+                        "title": "Note",
+                        "default": ""
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "decision"
+                ],
+                "title": "ReviewRequest"
+            },
+            "ReviewStatus": {
+                "type": "string",
+                "enum": [
+                    "NEW",
+                    "IN_REVIEW",
+                    "DECIDED"
+                ],
+                "title": "ReviewStatus"
+            },
+            "Role": {
+                "type": "string",
+                "enum": [
+                    "admin",
+                    "reviewer"
+                ],
+                "title": "Role"
             },
             "StepId": {
                 "type": "string",
@@ -761,6 +1499,76 @@
                     "SKIPPED"
                 ],
                 "title": "StepStatus"
+            },
+            "UpdateUserRequest": {
+                "properties": {
+                    "active": {
+                        "anyOf": [
+                            {
+                                "type": "boolean"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Active",
+                        "description": "false deactivates the user and ends their sessions."
+                    },
+                    "password": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 256,
+                                "minLength": 10
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Password",
+                        "description": "Reset the password; ends the user's sessions."
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "title": "UpdateUserRequest"
+            },
+            "UserRecord": {
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "title": "Id"
+                    },
+                    "email": {
+                        "type": "string",
+                        "title": "Email"
+                    },
+                    "display_name": {
+                        "type": "string",
+                        "title": "Display Name"
+                    },
+                    "role": {
+                        "$ref": "#/components/schemas/Role"
+                    },
+                    "active": {
+                        "type": "boolean",
+                        "title": "Active"
+                    },
+                    "created_at_utc": {
+                        "type": "string",
+                        "title": "Created At Utc"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "id",
+                    "email",
+                    "display_name",
+                    "role",
+                    "active",
+                    "created_at_utc"
+                ],
+                "title": "UserRecord"
             },
             "ValidationError": {
                 "properties": {
